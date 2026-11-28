@@ -7,7 +7,6 @@ import {
   Platform,
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -16,7 +15,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { IOS, PROFILE_COLORS } from '../lib/colors';
+import { useToast } from '../components/Toast';
 import { getDdayCount, toDateKey } from '../lib/dates';
+import { copyInviteCode, shareInviteCode } from '../lib/invite';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
 
@@ -102,11 +103,16 @@ export default function OnboardingScreen() {
     setLoading(false);
   };
 
-  const handleShareCode = async () => {
+  const { toast, showToast } = useToast();
+
+  const handleCopyCode = async () => {
     if (!created) return;
-    await Share.share({
-      message: `Join our shared calendar on via! Invite code: ${created.invite_code}`,
-    });
+    await copyInviteCode(created.invite_code);
+    showToast('Invite code copied');
+  };
+
+  const handleShareCode = () => {
+    if (created) shareInviteCode(created.invite_code);
   };
 
   const onChangeAnniversary = (_: DateTimePickerEvent, date?: Date) => {
@@ -122,21 +128,27 @@ export default function OnboardingScreen() {
           <Text style={styles.doneTitle}>Your space is ready</Text>
           <Text style={styles.doneDesc}>Share this invite code with your partner.</Text>
 
-          <View style={styles.codeBox}>
+          <Pressable onPress={handleCopyCode} style={({ pressed }) => [styles.codeBox, pressed && styles.pressed]}>
             {created.invite_code.split('').map((ch, i) => (
               <View key={`${ch}-${i}`} style={styles.codeCell}>
                 <Text style={styles.codeChar}>{ch}</Text>
               </View>
             ))}
-          </View>
+          </Pressable>
+          <Text style={styles.codeHint}>Tap the code to copy</Text>
 
           <Text style={styles.ddayPreview}>
             Today is D+{getDdayCount(anniversary)}
           </Text>
 
-          <Pressable style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]} onPress={handleShareCode}>
-            <Text style={styles.secondaryButtonText}>Share Invite Code</Text>
-          </Pressable>
+          <View style={styles.buttonRow}>
+            <Pressable style={({ pressed }) => [styles.secondaryButton, styles.flex, pressed && styles.pressed]} onPress={handleCopyCode}>
+              <Text style={styles.secondaryButtonText}>Copy Code</Text>
+            </Pressable>
+            <Pressable style={({ pressed }) => [styles.secondaryButton, styles.flex, pressed && styles.pressed]} onPress={handleShareCode}>
+              <Text style={styles.secondaryButtonText}>Share…</Text>
+            </Pressable>
+          </View>
           <Pressable
             style={({ pressed }) => [styles.primaryButton, styles.fullWidth, (pressed || loading) && styles.pressed]}
             onPress={handleStart}
@@ -145,6 +157,7 @@ export default function OnboardingScreen() {
             {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Open Calendar</Text>}
           </Pressable>
         </View>
+        {toast}
       </SafeAreaView>
     );
   }
@@ -354,7 +367,9 @@ const styles = StyleSheet.create({
   doneEmoji: { fontSize: 56 },
   doneTitle: { fontSize: 24, fontWeight: '800', color: IOS.label, marginTop: 12 },
   doneDesc: { fontSize: 15, color: IOS.secondaryLabel, marginTop: 8 },
-  codeBox: { flexDirection: 'row', gap: 8, marginTop: 28, marginBottom: 16 },
+  codeBox: { flexDirection: 'row', gap: 8, marginTop: 28 },
+  codeHint: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 10, marginBottom: 16 },
+  buttonRow: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
   codeCell: {
     width: 46,
     height: 58,

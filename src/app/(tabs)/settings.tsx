@@ -1,9 +1,12 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useToast } from '../../components/Toast';
 import { useCouple } from '../../hooks/useCouple';
+import { copyInviteCode, shareInviteCode } from '../../lib/invite';
 import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
 import { fromDateKey, getDdayCount, toDateKey } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
@@ -43,9 +46,16 @@ export default function SettingsScreen() {
     saveAnniversary(date);
   };
 
-  const shareCode = async () => {
+  const { toast, showToast } = useToast();
+
+  const copyCode = async () => {
     if (!space) return;
-    await Share.share({ message: `Join our shared calendar on via! Invite code: ${space.invite_code}` });
+    await copyInviteCode(space.invite_code);
+    showToast('Invite code copied');
+  };
+
+  const shareCode = () => {
+    if (space) shareInviteCode(space.invite_code);
   };
 
   const confirmSignOut = () => {
@@ -94,10 +104,20 @@ export default function SettingsScreen() {
 
         <Text style={styles.header}>INVITE</Text>
         <View style={styles.group}>
-          <Pressable onPress={shareCode} style={({ pressed }) => pressed && styles.pressed}>
-            <Row label="Invite Code" value={space?.invite_code ?? '-'} valueStyle={styles.code} />
+          <Pressable onPress={copyCode} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Text style={styles.rowLabel}>Invite Code</Text>
+            <View style={styles.rowRight}>
+              <Text style={[styles.rowValue, styles.code]}>{space?.invite_code ?? '-'}</Text>
+              <Ionicons name="copy-outline" size={18} color={IOS.blue} style={styles.copyIcon} />
+            </View>
+          </Pressable>
+          <View style={styles.separator} />
+          <Pressable onPress={shareCode} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+            <Text style={[styles.rowLabel, styles.linkText]}>Share via KakaoTalk, Messages…</Text>
+            <Ionicons name="share-outline" size={20} color={IOS.blue} />
           </Pressable>
         </View>
+        <Text style={styles.footer}>Tap the code to copy it.</Text>
 
         <View style={[styles.group, styles.signOutGroup]}>
           <Pressable onPress={confirmSignOut} style={({ pressed }) => [styles.signOutRow, pressed && styles.pressed]}>
@@ -105,6 +125,7 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
       </ScrollView>
+      {toast}
     </SafeAreaView>
   );
 }
@@ -156,6 +177,8 @@ const styles = StyleSheet.create({
   rowValue: { fontSize: 15, color: IOS.secondaryLabel, flexShrink: 1, marginLeft: 12 },
   dday: { fontWeight: '700', color: IOS.label },
   code: { fontWeight: '700', letterSpacing: 2, color: IOS.blue },
+  copyIcon: { marginLeft: 10 },
+  linkText: { color: IOS.blue },
   pressed: { opacity: 0.6 },
   signOutGroup: { marginTop: 32 },
   signOutRow: { minHeight: 50, alignItems: 'center', justifyContent: 'center' },

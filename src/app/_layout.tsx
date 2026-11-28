@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { CoupleProvider } from '../hooks/useCouple';
 import { IOS } from '../lib/colors';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 
@@ -37,6 +38,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="event/[id]" options={{ headerShown: true }} />
       </Stack>
       {initializing && (
         <View style={styles.splash}>
@@ -51,8 +53,11 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <StatusBar style="dark" />
-        <RootNavigator />
+        {/* 커플 정보는 캘린더 탭과 일정 상세 페이지가 같이 쓰므로 루트에서 한 번만 불러옴 */}
+        <CoupleProvider>
+          <StatusBar style="dark" />
+          <RootNavigator />
+        </CoupleProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

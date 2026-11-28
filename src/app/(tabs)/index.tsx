@@ -8,7 +8,6 @@ import {
   LayoutAnimation,
   Platform,
   Pressable,
-  Share,
   StyleSheet,
   Text,
   UIManager,
@@ -23,11 +22,12 @@ import { WeekStrip } from '../../components/calendar/WeekStrip';
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
 import { useCouple } from '../../hooks/useCouple';
 import { useEvents } from '../../hooks/useEvents';
+import { useToast } from '../../components/Toast';
+import { copyInviteCode, shareInviteCode } from '../../lib/invite';
 import { colorForNewEvent, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, getEventPalette, IOS } from '../../lib/colors';
 import {
   addDays,
   formatMonthDayWeekday,
-  formatTime,
   fromDateKey,
   getMonthGrid,
   isSameDay,
@@ -64,7 +64,9 @@ export default function CalendarScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [monthKey]);
 
-  const { events, loading, error, addEvent, deleteEvent } = useEvents(spaceId, rangeStart, rangeEnd);
+  const { toast, showToast } = useToast();
+
+  const { events, loading, error, addEvent } = useEvents(spaceId, rangeStart, rangeEnd);
 
   // 날짜별 점 색상 (최대 3개)
   const dotColorsByKey = useMemo(() => {
@@ -130,63 +132,19 @@ export default function CalendarScreen() {
     if (!isSameDay(v.start, selectedDate)) selectDate(v.start);
   };
 
+  // 일정 블록을 누르면 별도 상세 페이지로 이동
   const handlePressEvent = (ev: CalendarEvent) => {
-    const start = new Date(ev.start_time);
-    const end = new Date(ev.end_time);
-    const owner = getEventPalette(ev, userId, me, partner).owner;
-    const ownerLabel =
-      owner === 'both' ? 'Together' : owner === 'mine' ? me?.nickname || 'Me' : partner?.nickname || 'Partner';
-    const timeText = ev.is_all_day
-      ? 'All day'
-      : `${formatMonthDayWeekday(start)} ${formatTime(start)} – ${
-          isSameDay(start, end) ? '' : `${formatMonthDayWeekday(end)} `
-        }${formatTime(end)}`;
-    const lines = [timeText, `👤 ${ownerLabel}`, ev.location ? `📍 ${ev.location}` : null, ev.description]
-      .filter(Boolean)
-      .join('\n');
-
-    Alert.alert(ev.title, lines, [
-      { text: 'Close', style: 'cancel' },
-      {
-        text: 'Delete',
-        style: 'destructive',
-        onPress: () => {
-          Alert.alert('Delete this event?', 'It will also be removed from your partner\'s calendar.', [
-            { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Delete',
-              style: 'destructive',
-              onPress: async () => {
-                try {
-                  await deleteEvent(ev.id);
-                } catch (e) {
-                  Alert.alert('Could not delete', e instanceof Error ? e.message : String(e));
-                }
-              },
-            },
-          ]);
-        },
-      },
-    ]);
+    router.push({ pathname: '/event/[id]', params: { id: ev.id } });
   };
 
-  const showInviteCode = () => {
+  const handleCopyInviteCode = async () => {
     if (!space) return;
-    Alert.alert(
-      `Invite code: ${space.invite_code}`,
-      partner
-        ? `You're already connected with ${partner.nickname || 'your partner'}.`
-        : 'Ask your partner to tap "Join with Code" in the app and enter this code.',
-      [
-        { text: 'Close', style: 'cancel' },
-        {
-          text: 'Share',
-          onPress: () => {
-            Share.share({ message: `Join our shared calendar on via! Invite code: ${space.invite_code}` });
-          },
-        },
-      ],
-    );
+    await copyInviteCode(space.invite_code);
+    showToast(`Invite code ${space.invite_code} copied`);
+  };
+
+  const handleShareInviteCode = () => {
+    if (space) shareInviteCode(space.invite_code);
   };
 
   const confirmSignOut = () => {
@@ -198,20 +156,21 @@ export default function CalendarScreen() {
 
   const openMenu = () => {
     const title = `${me?.nickname || 'Me'} · ${session?.user.email ?? ''}`;
-    const actions = [showInviteCode, () => router.navigate('/settings'), confirmSignOut];
+    const actions = [handleCopyInviteCode, handleShareInviteCode, () => router.navigate('/settings'), confirmSignOut];
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title,
-          options: ['Show Invite Code', 'Settings', 'Sign Out', 'Cancel'],
-          destructiveButtonIndex: 2,
-          cancelButtonIndex: 3,
+          options: ['Copy Invite Code', 'Share Invite Code…', 'Settings', 'Sign Out', 'Cancel'],
+          destructiveButtonIndex: 3,
+          cancelButtonIndex: 4,
         },
         (index) => actions[index]?.(),
       );
     } else {
       Alert.alert(title, undefined, [
-        { text: 'Show Invite Code', onPress: showInviteCode },
+        { text: 'Copy Invite Code', onPress: handleCopyInviteCode },
+        { text: 'Share Invite Code…', onPress: handleShareInviteCode },
         { text: 'Sign Out', style: 'destructive', onPress: confirmSignOut },
         { text: 'Cancel', style: 'cancel' },
       ]);
@@ -234,7 +193,7 @@ export default function CalendarScreen() {
         onToggleMonthView={toggleMonthView}
         onPressToday={() => selectDate(new Date())}
         onPressMenu={openMenu}
-        onPressBanner={showInviteCode}
+        onPressBanner={partner ? () => router.navigate('/settings') : handleCopyInviteCode}
       />
 
       {isMonthView ? (
@@ -275,6 +234,8 @@ export default function CalendarScreen() {
       >
         <Ionicons name="add" size={32} color="#fff" />
       </Pressable>
+
+      {toast}
 
       <AddEventModal
         visible={modalVisible}
