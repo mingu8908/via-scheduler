@@ -1,0 +1,330 @@
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+
+import { BOTH_COLOR, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
+import { addDays, startOfDay } from '../../lib/dates';
+import type { OwnerType, Profile } from '../../types/database';
+
+export interface EventFormValues {
+  title: string;
+  description: string | null;
+  location: string | null;
+  start: Date;
+  end: Date;
+  isAllDay: boolean;
+  ownerType: OwnerType;
+  remindMinutesBefore: number | null;
+}
+
+interface Props {
+  visible: boolean;
+  initialStart: Date;
+  me: Profile | null;
+  partner: Profile | null;
+  onClose: () => void;
+  onSubmit: (values: EventFormValues) => Promise<void>;
+}
+
+const REMIND_OPTIONS: { label: string; value: number | null }[] = [
+  { label: '없음', value: null },
+  { label: '정시', value: 0 },
+  { label: '10분 전', value: 10 },
+  { label: '30분 전', value: 30 },
+  { label: '1시간 전', value: 60 },
+];
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export function AddEventModal({ visible, initialStart, me, partner, onClose, onSubmit }: Props) {
+  const [title, setTitle] = useState('');
+  const [location, setLocation] = useState('');
+  const [memo, setMemo] = useState('');
+  const [isAllDay, setIsAllDay] = useState(false);
+  const [start, setStart] = useState(initialStart);
+  const [end, setEnd] = useState(new Date(initialStart.getTime() + HOUR_MS));
+  const [ownerType, setOwnerType] = useState<OwnerType>('me');
+  const [remind, setRemind] = useState<number | null>(10);
+  const [saving, setSaving] = useState(false);
+
+  // 모달이 열릴 때마다 폼 초기화
+  useEffect(() => {
+    if (!visible) return;
+    setTitle('');
+    setLocation('');
+    setMemo('');
+    setIsAllDay(false);
+    setStart(initialStart);
+    setEnd(new Date(initialStart.getTime() + HOUR_MS));
+    setOwnerType('me');
+    setRemind(10);
+    setSaving(false);
+  }, [visible, initialStart]);
+
+  const myName = me?.nickname || '나';
+  const partnerName = partner?.nickname || '상대';
+  const ownerOptions: { value: OwnerType; label: string; color: string }[] = [
+    { value: 'me', label: myName, color: me?.color_hex || DEFAULT_MY_COLOR },
+    { value: 'partner', label: partnerName, color: partner?.color_hex || DEFAULT_PARTNER_COLOR },
+    { value: 'both', label: '함께', color: BOTH_COLOR },
+  ];
+
+  const onChangeStart = (_: DateTimePickerEvent, date?: Date) => {
+    if (!date) return;
+    // 기존 길이를 유지하며 종료 시간도 같이 이동 (애플 캘린더와 동일)
+    const duration = Math.max(end.getTime() - start.getTime(), isAllDay ? 0 : 15 * 60 * 1000);
+    setStart(date);
+    setEnd(new Date(date.getTime() + duration));
+  };
+
+  const onChangeEnd = (_: DateTimePickerEvent, date?: Date) => {
+    if (date) setEnd(date);
+  };
+
+  const handleSave = async () => {
+    if (!title.trim()) {
+      Alert.alert('제목을 입력해 주세요');
+      return;
+    }
+
+    let finalStart = start;
+    let finalEnd = end;
+    if (isAllDay) {
+      // 종일: 시작일 00:00 ~ 종료일 다음날 00:00 (end 는 배타적)
+      finalStart = startOfDay(start);
+      finalEnd = addDays(startOfDay(end < start ? start : end), 1);
+    } else if (end.getTime() <= start.getTime()) {
+      Alert.alert('종료 시간은 시작 시간보다 늦어야 해요');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await onSubmit({
+        title: title.trim(),
+        description: memo.trim() || null,
+        location: location.trim() || null,
+        start: finalStart,
+        end: finalEnd,
+        isAllDay,
+        ownerType,
+        remindMinutesBefore: remind,
+      });
+      onClose();
+    } catch (e) {
+      const msg = typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
+      Alert.alert('저장 실패', msg);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const pickerMode = isAllDay ? 'date' : 'datetime';
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <View style={styles.sheet}>
+          {/* 네비게이션 바 */}
+          <View style={styles.navBar}>
+            <Pressable onPress={onClose} hitSlop={10} disabled={saving}>
+              <Text style={styles.navCancel}>취소</Text>
+            </Pressable>
+            <Text style={styles.navTitle}>새로운 일정</Text>
+            <Pressable onPress={handleSave} hitSlop={10} disabled={saving}>
+              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>추가</Text>}
+            </Pressable>
+          </View>
+
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {/* 제목 / 장소 */}
+            <View style={styles.group}>
+              <TextInput
+                style={styles.textRow}
+                placeholder="제목"
+                placeholderTextColor={IOS.secondaryLabel}
+                value={title}
+                onChangeText={setTitle}
+                autoFocus
+                returnKeyType="next"
+              />
+              <View style={styles.separator} />
+              <TextInput
+                style={styles.textRow}
+                placeholder="위치"
+                placeholderTextColor={IOS.secondaryLabel}
+                value={location}
+                onChangeText={setLocation}
+              />
+            </View>
+
+            {/* 시간 */}
+            <View style={styles.group}>
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>하루 종일</Text>
+                <Switch value={isAllDay} onValueChange={setIsAllDay} />
+              </View>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>시작</Text>
+                <DateTimePicker
+                  value={start}
+                  mode={pickerMode}
+                  display="compact"
+                  minuteInterval={5}
+                  locale="ko-KR"
+                  onChange={onChangeStart}
+                />
+              </View>
+              <View style={styles.separator} />
+              <View style={styles.row}>
+                <Text style={styles.rowLabel}>종료</Text>
+                <DateTimePicker
+                  value={end}
+                  mode={pickerMode}
+                  display="compact"
+                  minuteInterval={5}
+                  minimumDate={isAllDay ? startOfDay(start) : start}
+                  locale="ko-KR"
+                  onChange={onChangeEnd}
+                />
+              </View>
+            </View>
+
+            {/* 누구의 일정? */}
+            <Text style={styles.groupHeader}>누구의 일정인가요?</Text>
+            <View style={styles.ownerRow}>
+              {ownerOptions.map((opt) => {
+                const selected = ownerType === opt.value;
+                return (
+                  <Pressable
+                    key={opt.value}
+                    onPress={() => setOwnerType(opt.value)}
+                    style={[
+                      styles.ownerChip,
+                      { borderColor: selected ? opt.color : 'transparent' },
+                      selected && { backgroundColor: `${opt.color}22` },
+                    ]}
+                  >
+                    {opt.value === 'both' ? (
+                      <View style={styles.bothDots}>
+                        <View style={[styles.ownerDot, { backgroundColor: ownerOptions[0].color }]} />
+                        <View style={[styles.ownerDot, styles.overlapDot, { backgroundColor: ownerOptions[1].color }]} />
+                      </View>
+                    ) : (
+                      <View style={[styles.ownerDot, { backgroundColor: opt.color }]} />
+                    )}
+                    <Text style={[styles.ownerLabel, selected && { color: opt.color, fontWeight: '700' }]} numberOfLines={1}>
+                      {opt.label}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+
+            {/* 알림 */}
+            <Text style={styles.groupHeader}>알림</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.remindRow}>
+              {REMIND_OPTIONS.map((opt) => {
+                const selected = remind === opt.value;
+                return (
+                  <Pressable
+                    key={opt.label}
+                    onPress={() => setRemind(opt.value)}
+                    style={[styles.remindChip, selected && styles.remindChipActive]}
+                  >
+                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{opt.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+
+            {/* 메모 */}
+            <Text style={styles.groupHeader}>메모</Text>
+            <View style={styles.group}>
+              <TextInput
+                style={[styles.textRow, styles.memo]}
+                placeholder="메모를 남겨 주세요"
+                placeholderTextColor={IOS.secondaryLabel}
+                value={memo}
+                onChangeText={setMemo}
+                multiline
+                textAlignVertical="top"
+              />
+            </View>
+          </ScrollView>
+        </View>
+      </KeyboardAvoidingView>
+    </Modal>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  sheet: { flex: 1, backgroundColor: IOS.groupedBackground },
+  navBar: {
+    height: 56,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+  },
+  navCancel: { fontSize: 17, color: IOS.red },
+  navTitle: { fontSize: 17, fontWeight: '600', color: IOS.label },
+  navDone: { fontSize: 17, fontWeight: '700', color: IOS.red },
+  content: { paddingHorizontal: 16, paddingBottom: 48 },
+  group: { backgroundColor: IOS.background, borderRadius: 12, marginTop: 20, overflow: 'hidden' },
+  groupHeader: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 24, marginBottom: 8, marginLeft: 4 },
+  textRow: { minHeight: 46, paddingHorizontal: 16, fontSize: 17, color: IOS.label },
+  memo: { minHeight: 100, paddingTop: 12 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: IOS.separator, marginLeft: 16 },
+  row: {
+    minHeight: 50,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  rowLabel: { fontSize: 17, color: IOS.label },
+  ownerRow: { flexDirection: 'row', gap: 8 },
+  ownerChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 2,
+    backgroundColor: IOS.background,
+    paddingHorizontal: 8,
+  },
+  ownerDot: { width: 12, height: 12, borderRadius: 6 },
+  bothDots: { flexDirection: 'row' },
+  overlapDot: { marginLeft: -4, borderWidth: 1, borderColor: '#fff' },
+  ownerLabel: { fontSize: 15, color: IOS.label, flexShrink: 1 },
+  remindRow: { gap: 8 },
+  remindChip: {
+    paddingHorizontal: 14,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: IOS.background,
+    justifyContent: 'center',
+  },
+  remindChipActive: { backgroundColor: IOS.label },
+  remindText: { fontSize: 14, color: IOS.label },
+  remindTextActive: { color: '#fff', fontWeight: '600' },
+});

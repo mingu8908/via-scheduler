@@ -1,18 +1,69 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
-import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { Stack, useRouter, useSegments } from 'expo-router';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect } from 'react';
+import { ActivityIndicator, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { IOS } from '../lib/colors';
+import { AuthProvider, useAuth } from '../providers/AuthProvider';
 
-SplashScreen.preventAutoHideAsync();
+function RootNavigator() {
+  const { session, profile, initializing } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+  useEffect(() => {
+    if (initializing) return;
+
+    const first = segments[0] as string | undefined;
+    const inAuthGroup = first === '(auth)';
+    const inOnboarding = first === 'onboarding';
+
+    if (!session) {
+      // 1) 세션 없음 → 로그인
+      if (!inAuthGroup) router.replace('/(auth)/login');
+    } else if (!profile?.space_id) {
+      // 2) 세션은 있지만 커플 공간 미연결 → 온보딩
+      if (!inOnboarding) router.replace('/onboarding');
+    } else if (inAuthGroup || inOnboarding || first === undefined) {
+      // 3) 둘 다 있음 → 메인 캘린더
+      router.replace('/(tabs)');
+    }
+  }, [initializing, session, profile?.space_id, segments, router]);
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <View style={styles.flex}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="(auth)" />
+        <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="(tabs)" />
+      </Stack>
+      {initializing && (
+        <View style={styles.splash}>
+          <ActivityIndicator size="large" />
+        </View>
+      )}
+    </View>
   );
 }
+
+export default function RootLayout() {
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
+}
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  splash: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: IOS.background,
+  },
+});

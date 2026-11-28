@@ -1,0 +1,67 @@
+import { memo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { IOS } from '../../lib/colors';
+
+interface Props {
+  date: Date;
+  selected: boolean;
+  isToday: boolean;
+  dimmed?: boolean;
+  dotColors?: string[];
+  weekdayLabel?: string;
+  onPress: (date: Date) => void;
+}
+
+/** 주간 스트립 / 월간 달력 공용 날짜 셀 */
+function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel, onPress }: Props) {
+  const day = date.getDay();
+  const weekendColor = day === 0 ? IOS.red : day === 6 ? IOS.blue : IOS.label;
+
+  return (
+    <Pressable style={styles.cell} onPress={() => onPress(date)} hitSlop={2}>
+      {weekdayLabel !== undefined && (
+        <Text style={[styles.weekday, { color: day === 0 ? IOS.red : IOS.secondaryLabel }]}>{weekdayLabel}</Text>
+      )}
+      <View
+        style={[
+          styles.circle,
+          selected && (isToday ? styles.circleToday : styles.circleSelected),
+        ]}
+      >
+        <Text
+          style={[
+            styles.dayText,
+            { color: weekendColor },
+            dimmed && styles.dimmed,
+            isToday && !selected && styles.todayText,
+            selected && styles.selectedText,
+          ]}
+        >
+          {date.getDate()}
+        </Text>
+      </View>
+      <View style={styles.dots}>
+        {(dotColors ?? []).slice(0, 3).map((c, i) => (
+          <View key={`${c}-${i}`} style={[styles.dot, { backgroundColor: c }, dimmed && styles.dimmed]} />
+        ))}
+      </View>
+    </Pressable>
+  );
+}
+
+export const DayCell = memo(DayCellBase);
+
+const styles = StyleSheet.create({
+  cell: { flex: 1, alignItems: 'center', paddingVertical: 2 },
+  weekday: { fontSize: 11, fontWeight: '500', marginBottom: 4 },
+  circle: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  circleSelected: { backgroundColor: IOS.label },
+  circleToday: { backgroundColor: IOS.red },
+  dayText: { fontSize: 17, fontWeight: '500' },
+  dimmed: { opacity: 0.3 },
+  todayText: { color: IOS.red, fontWeight: '700' },
+  selectedText: { color: '#fff', fontWeight: '700' },
+  dots: { flexDirection: 'row', gap: 2, height: 6, marginTop: 2 },
+  dot: { width: 5, height: 5, borderRadius: 2.5 },
+});
