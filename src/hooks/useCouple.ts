@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
@@ -12,8 +12,14 @@ interface CoupleState {
   reload: () => Promise<void>;
 }
 
-/** 내 커플 공간 + 나/상대 프로필 */
-export function useCouple(): CoupleState {
+const CoupleContext = createContext<CoupleState | undefined>(undefined);
+
+/**
+ * 내 커플 공간 + 나/상대 프로필을 한 곳에서만 불러오고 구독합니다.
+ * (화면마다 따로 구독하면 같은 이름의 Realtime 채널이 겹쳐서
+ *  "cannot add postgres_changes callbacks after subscribe()" 오류가 납니다.)
+ */
+export function CoupleProvider({ children }: { children: ReactNode }) {
   const { session, profile } = useAuth();
   const userId = session?.user.id;
   const spaceId = profile?.space_id ?? null;
@@ -21,6 +27,7 @@ export function useCouple(): CoupleState {
   const [space, setSpace] = useState<Space | null>(null);
   const [members, setMembers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
+  const instanceId = useRef(Math.random().toString(36).slice(2, 10)).current;
 
   const reload = useCallback(async () => {
     if (!spaceId) {
@@ -48,7 +55,7 @@ export function useCouple(): CoupleState {
   useEffect(() => {
     if (!spaceId) return;
     const channel = supabase
-      .channel(`space:${spaceId}`)
+      .channel(`space:${spaceId}:${instanceId}`)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'spaces', filter: `id=eq.${spaceId}` }, () => {
         reload();
       })
@@ -63,10 +70,20 @@ export function useCouple(): CoupleState {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [spaceId, reload]);
+  }, [spaceId, reload, instanceId]);
 
-  const me = members.find((m) => m.id === userId) ?? profile ?? null;
-  const partner = members.find((m) => m.id !== userId) ?? null;
+  const value = useMemo<CoupleState>(() => {
+    const me = members.find((m) => m.id === userId) ?? profile ?? null;
+    const partner = members.find((m) => m.id !== userId) ?? null;
+    return { space, me, partner, loading, reload };
+  }, [members, userId, profile, space, loading, reload]);
 
-  return { space, me, partner, loading, reload };
+  return createElement(CoupleContext.Provider, { value }, children);
+}
+
+/** CoupleProvider 안에서 커플 정보 읽기 */
+export function useCouple(): CoupleState {
+  const ctx = useContext(CoupleContext);
+  if (!ctx) throw new Error('useCouple 은 CoupleProvider 안에서만 사용할 수 있습니다.');
+  return ctx;
 }

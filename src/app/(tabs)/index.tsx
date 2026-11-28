@@ -1,6 +1,19 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, LayoutAnimation, Platform, Pressable, StyleSheet, Text, UIManager, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  Alert,
+  LayoutAnimation,
+  Platform,
+  Pressable,
+  Share,
+  StyleSheet,
+  Text,
+  UIManager,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { CalendarHeader } from '../../components/calendar/CalendarHeader';
@@ -31,7 +44,8 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 }
 
 export default function CalendarScreen() {
-  const { session, profile } = useAuth();
+  const { session, profile, signOut } = useAuth();
+  const router = useRouter();
   const userId = session?.user.id ?? '';
   const spaceId = profile?.space_id ?? null;
 
@@ -156,6 +170,54 @@ export default function CalendarScreen() {
     ]);
   };
 
+  const showInviteCode = () => {
+    if (!space) return;
+    Alert.alert(
+      `초대 코드: ${space.invite_code}`,
+      partner
+        ? `${partner.nickname || '상대방'}님과 이미 연결되어 있어요.`
+        : '상대방이 앱에서 "초대 코드로 참여"를 누르고 이 코드를 입력하면 연결돼요.',
+      [
+        { text: '닫기', style: 'cancel' },
+        {
+          text: '공유하기',
+          onPress: () => {
+            Share.share({ message: `via 에서 우리 커플 캘린더에 들어와 줘! 초대 코드: ${space.invite_code}` });
+          },
+        },
+      ],
+    );
+  };
+
+  const confirmSignOut = () => {
+    Alert.alert('로그아웃할까요?', '다른 계정으로 로그인할 수 있어요.', [
+      { text: '취소', style: 'cancel' },
+      { text: '로그아웃', style: 'destructive', onPress: () => signOut() },
+    ]);
+  };
+
+  const openMenu = () => {
+    const title = `${me?.nickname || '나'} · ${session?.user.email ?? ''}`;
+    const actions = [showInviteCode, () => router.navigate('/settings'), confirmSignOut];
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        {
+          title,
+          options: ['초대 코드 보기', '설정', '로그아웃', '취소'],
+          destructiveButtonIndex: 2,
+          cancelButtonIndex: 3,
+        },
+        (index) => actions[index]?.(),
+      );
+    } else {
+      Alert.alert(title, undefined, [
+        { text: '초대 코드 보기', onPress: showInviteCode },
+        { text: '로그아웃', style: 'destructive', onPress: confirmSignOut },
+        { text: '취소', style: 'cancel' },
+      ]);
+    }
+  };
+
   // 라우팅 분기 직전 잠깐 렌더될 수 있으므로 가드
   if (!session || !spaceId) return null;
 
@@ -169,6 +231,8 @@ export default function CalendarScreen() {
         isMonthView={isMonthView}
         onToggleMonthView={toggleMonthView}
         onPressToday={() => selectDate(new Date())}
+        onPressMenu={openMenu}
+        onPressBanner={showInviteCode}
       />
 
       {isMonthView ? (

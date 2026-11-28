@@ -15,7 +15,7 @@ import { getAllDayEvents, layoutDayEvents, type PositionedEvent } from '../../li
 import type { CalendarEvent, Profile } from '../../types/database';
 
 export const HOUR_HEIGHT = 60; // 1시간 = 60px → 1분 = 1px
-const GUTTER_WIDTH = 58; // 왼쪽 시간 라벨 영역
+const GUTTER_WIDTH = 64; // 왼쪽 시간 라벨 영역
 const TOP_PADDING = 10; // 00시 라벨이 잘리지 않도록
 const BLOCK_GAP = 2;
 const MIN_BLOCK_HEIGHT = 20;

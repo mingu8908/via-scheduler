@@ -30,6 +30,9 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
   const fromMs = rangeStart.getTime();
   const toMs = rangeEnd.getTime();
 
+  // 같은 이름의 채널이 겹치지 않도록 훅 인스턴스마다 고유 id
+  const instanceId = useRef(Math.random().toString(36).slice(2, 10)).current;
+
   // Realtime 콜백에서 최신 범위를 참조하기 위한 ref
   const rangeRef = useRef({ from: rangeStart, to: rangeEnd });
   rangeRef.current = { from: new Date(fromMs), to: new Date(toMs) };
@@ -96,7 +99,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
     };
 
     const channel = supabase
-      .channel(`events:${spaceId}`)
+      .channel(`events:${spaceId}:${instanceId}`)
       .on<CalendarEvent>(
         'postgres_changes',
         { event: 'INSERT', schema: 'public', table: 'events', filter: `space_id=eq.${spaceId}` },
@@ -118,7 +121,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [spaceId]);
+  }, [spaceId, instanceId]);
 
   /** 일정 추가 (낙관적 반영 + Realtime 중복은 id 로 제거됨) */
   const addEvent = useCallback(async (input: NewCalendarEvent): Promise<CalendarEvent> => {
