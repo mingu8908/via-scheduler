@@ -92,24 +92,39 @@ export default function EventDetailScreen() {
     ]);
   };
 
-  const header = <Stack.Screen options={{ headerShown: true, title: '', headerBackTitle: 'Calendar', headerTintColor: IOS.red, headerShadowVisible: false }} />;
+  // 기본 헤더 대신 직접 만든 상단 바 사용 (상태바와 겹치지 않도록 SafeArea 위쪽 여백 포함)
+  const header = (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <View style={styles.navBar}>
+        <Pressable onPress={() => router.back()} hitSlop={12} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
+          <Ionicons name="chevron-back" size={26} color={IOS.red} />
+          <Text style={styles.backText}>Calendar</Text>
+        </Pressable>
+      </View>
+    </>
+  );
 
   if (loading) {
     return (
-      <View style={styles.center}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         {header}
-        <ActivityIndicator />
-      </View>
+        <View style={styles.center}>
+          <ActivityIndicator />
+        </View>
+      </SafeAreaView>
     );
   }
 
   if (!event) {
     return (
-      <View style={styles.center}>
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
         {header}
-        <Ionicons name="calendar-outline" size={40} color={IOS.secondaryLabel} />
-        <Text style={styles.emptyText}>This event no longer exists.</Text>
-      </View>
+        <View style={styles.center}>
+          <Ionicons name="calendar-outline" size={40} color={IOS.secondaryLabel} />
+          <Text style={styles.emptyText}>This event no longer exists.</Text>
+        </View>
+      </SafeAreaView>
     );
   }
 
@@ -138,7 +153,7 @@ export default function EventDetailScreen() {
     : `${formatTime(start)} – ${formatTime(end)}  ·  ${formatDuration(start, end)}`;
 
   return (
-    <SafeAreaView style={styles.safe} edges={['bottom']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {header}
       <ScrollView contentContainerStyle={styles.content}>
         {/* 제목 + 누구의 일정 */}
@@ -222,6 +237,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: IOS.groupedBackground },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: IOS.groupedBackground },
   emptyText: { fontSize: 16, color: IOS.secondaryLabel },
+  navBar: { height: 44, justifyContent: 'center', paddingHorizontal: 8 },
+  backButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
+  backText: { fontSize: 17, color: IOS.red, marginLeft: -2 },
   content: { padding: 16, paddingBottom: 48 },
 
   titleRow: { flexDirection: 'row', marginTop: 4, marginBottom: 20 },

@@ -38,7 +38,7 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="event/[id]" options={{ headerShown: true }} />
+        <Stack.Screen name="event/[id]" />
       </Stack>
       {initializing && (
         <View style={styles.splash}>
