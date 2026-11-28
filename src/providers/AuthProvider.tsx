@@ -33,7 +33,7 @@ async function fetchProfile(userId: string): Promise<Profile | null> {
     .maybeSingle();
 
   if (error) {
-    console.warn('[auth] 프로필 조회 실패:', error.message);
+    console.warn('[auth] failed to load profile:', error.message);
     return null;
   }
   return (data as Profile | null) ?? null;
@@ -101,6 +101,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth 는 AuthProvider 안에서만 사용할 수 있습니다.');
+  if (!ctx) throw new Error('useAuth must be used inside AuthProvider.');
   return ctx;
 }

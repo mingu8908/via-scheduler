@@ -1,5 +1,20 @@
 export const DAY_MS = 24 * 60 * 60 * 1000;
-export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+export const WEEKDAY_LABELS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+export const WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
+export const MONTH_NAMES = [
+  'January',
+  'February',
+  'March',
+  'April',
+  'May',
+  'June',
+  'July',
+  'August',
+  'September',
+  'October',
+  'November',
+  'December',
+] as const;
 
 export function startOfDay(date: Date): Date {
   const d = new Date(date);
@@ -84,32 +99,36 @@ export function minutesSinceStartOfDay(date: Date): number {
   return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
 }
 
-/** 오전 9:05 / 오후 3:30 */
+/** 9:05 AM / 3:30 PM */
 export function formatTime(date: Date): string {
   const h = date.getHours();
   const m = date.getMinutes();
-  const period = h < 12 ? '오전' : '오후';
+  const period = h < 12 ? 'AM' : 'PM';
   const hour12 = h % 12 === 0 ? 12 : h % 12;
-  return `${period} ${hour12}:${String(m).padStart(2, '0')}`;
+  return `${hour12}:${String(m).padStart(2, '0')} ${period}`;
 }
 
-/** 타임라인 눈금용: 오전 9시 / 정오 / 오후 3시 */
+/** 타임라인 눈금용: 12 AM / 9 AM / Noon / 3 PM */
 export function formatHourLabel(hour: number): string {
-  if (hour === 0 || hour === 24) return '자정';
-  if (hour === 12) return '정오';
-  const period = hour < 12 ? '오전' : '오후';
+  if (hour === 12) return 'Noon';
+  const period = hour < 12 || hour === 24 ? 'AM' : 'PM';
   const hour12 = hour % 12 === 0 ? 12 : hour % 12;
-  return `${period} ${hour12}시`;
+  return `${hour12} ${period}`;
 }
 
-/** 2026년 11월 */
+/** November 2026 */
 export function formatYearMonth(date: Date): string {
-  return `${date.getFullYear()}년 ${date.getMonth() + 1}월`;
+  return `${MONTH_NAMES[date.getMonth()]} ${date.getFullYear()}`;
 }
 
-/** 11월 28일 (토) */
+/** Sat, Nov 28 */
 export function formatMonthDayWeekday(date: Date): string {
-  return `${date.getMonth() + 1}월 ${date.getDate()}일 (${WEEKDAY_LABELS[date.getDay()]})`;
+  return `${WEEKDAY_SHORT[date.getDay()]}, ${MONTH_NAMES[date.getMonth()].slice(0, 3)} ${date.getDate()}`;
+}
+
+/** Oct 13, 2025 */
+export function formatLongDate(date: Date): string {
+  return `${MONTH_NAMES[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${date.getFullYear()}`;
 }
 
 /** 사귄 첫날을 D+1 로 세는 한국식 디데이 */

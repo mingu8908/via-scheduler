@@ -40,8 +40,8 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
       supabase.from('spaces').select('id, invite_code, anniversary_date, created_at').eq('id', spaceId).maybeSingle(),
       supabase.from('profiles').select('id, space_id, nickname, color_hex, expo_push_token').eq('space_id', spaceId),
     ]);
-    if (spaceRes.error) console.warn('[couple] space 조회 실패:', spaceRes.error.message);
-    if (membersRes.error) console.warn('[couple] profiles 조회 실패:', membersRes.error.message);
+    if (spaceRes.error) console.warn('[couple] failed to load space:', spaceRes.error.message);
+    if (membersRes.error) console.warn('[couple] failed to load profiles:', membersRes.error.message);
     setSpace((spaceRes.data as Space | null) ?? null);
     setMembers((membersRes.data as Profile[] | null) ?? []);
     setLoading(false);
@@ -84,6 +84,6 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
 /** CoupleProvider 안에서 커플 정보 읽기 */
 export function useCouple(): CoupleState {
   const ctx = useContext(CoupleContext);
-  if (!ctx) throw new Error('useCouple 은 CoupleProvider 안에서만 사용할 수 있습니다.');
+  if (!ctx) throw new Error('useCouple must be used inside CoupleProvider.');
   return ctx;
 }

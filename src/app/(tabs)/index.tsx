@@ -23,7 +23,7 @@ import { WeekStrip } from '../../components/calendar/WeekStrip';
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
 import { useCouple } from '../../hooks/useCouple';
 import { useEvents } from '../../hooks/useEvents';
-import { colorForNewEvent, getEventPalette, IOS } from '../../lib/colors';
+import { colorForNewEvent, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, getEventPalette, IOS } from '../../lib/colors';
 import {
   addDays,
   formatMonthDayWeekday,
@@ -113,7 +113,7 @@ export default function CalendarScreen() {
   };
 
   const handleSubmit = async (v: EventFormValues) => {
-    if (!spaceId || !userId) throw new Error('커플 공간 정보가 없어요.');
+    if (!spaceId || !userId) throw new Error('Couple space not found.');
     await addEvent({
       space_id: spaceId,
       creator_id: userId,
@@ -135,9 +135,9 @@ export default function CalendarScreen() {
     const end = new Date(ev.end_time);
     const owner = getEventPalette(ev, userId, me, partner).owner;
     const ownerLabel =
-      owner === 'both' ? '함께' : owner === 'mine' ? me?.nickname || '나' : partner?.nickname || '상대';
+      owner === 'both' ? 'Together' : owner === 'mine' ? me?.nickname || 'Me' : partner?.nickname || 'Partner';
     const timeText = ev.is_all_day
-      ? '하루 종일'
+      ? 'All day'
       : `${formatMonthDayWeekday(start)} ${formatTime(start)} – ${
           isSameDay(start, end) ? '' : `${formatMonthDayWeekday(end)} `
         }${formatTime(end)}`;
@@ -146,21 +146,21 @@ export default function CalendarScreen() {
       .join('\n');
 
     Alert.alert(ev.title, lines, [
-      { text: '닫기', style: 'cancel' },
+      { text: 'Close', style: 'cancel' },
       {
-        text: '삭제',
+        text: 'Delete',
         style: 'destructive',
         onPress: () => {
-          Alert.alert('일정을 삭제할까요?', '상대방 캘린더에서도 삭제돼요.', [
-            { text: '취소', style: 'cancel' },
+          Alert.alert('Delete this event?', 'It will also be removed from your partner\'s calendar.', [
+            { text: 'Cancel', style: 'cancel' },
             {
-              text: '삭제',
+              text: 'Delete',
               style: 'destructive',
               onPress: async () => {
                 try {
                   await deleteEvent(ev.id);
                 } catch (e) {
-                  Alert.alert('삭제 실패', e instanceof Error ? e.message : String(e));
+                  Alert.alert('Could not delete', e instanceof Error ? e.message : String(e));
                 }
               },
             },
@@ -173,16 +173,16 @@ export default function CalendarScreen() {
   const showInviteCode = () => {
     if (!space) return;
     Alert.alert(
-      `초대 코드: ${space.invite_code}`,
+      `Invite code: ${space.invite_code}`,
       partner
-        ? `${partner.nickname || '상대방'}님과 이미 연결되어 있어요.`
-        : '상대방이 앱에서 "초대 코드로 참여"를 누르고 이 코드를 입력하면 연결돼요.',
+        ? `You're already connected with ${partner.nickname || 'your partner'}.`
+        : 'Ask your partner to tap "Join with Code" in the app and enter this code.',
       [
-        { text: '닫기', style: 'cancel' },
+        { text: 'Close', style: 'cancel' },
         {
-          text: '공유하기',
+          text: 'Share',
           onPress: () => {
-            Share.share({ message: `via 에서 우리 커플 캘린더에 들어와 줘! 초대 코드: ${space.invite_code}` });
+            Share.share({ message: `Join our shared calendar on via! Invite code: ${space.invite_code}` });
           },
         },
       ],
@@ -190,20 +190,20 @@ export default function CalendarScreen() {
   };
 
   const confirmSignOut = () => {
-    Alert.alert('로그아웃할까요?', '다른 계정으로 로그인할 수 있어요.', [
-      { text: '취소', style: 'cancel' },
-      { text: '로그아웃', style: 'destructive', onPress: () => signOut() },
+    Alert.alert('Sign out?', 'You can sign in with a different account.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
     ]);
   };
 
   const openMenu = () => {
-    const title = `${me?.nickname || '나'} · ${session?.user.email ?? ''}`;
+    const title = `${me?.nickname || 'Me'} · ${session?.user.email ?? ''}`;
     const actions = [showInviteCode, () => router.navigate('/settings'), confirmSignOut];
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title,
-          options: ['초대 코드 보기', '설정', '로그아웃', '취소'],
+          options: ['Show Invite Code', 'Settings', 'Sign Out', 'Cancel'],
           destructiveButtonIndex: 2,
           cancelButtonIndex: 3,
         },
@@ -211,9 +211,9 @@ export default function CalendarScreen() {
       );
     } else {
       Alert.alert(title, undefined, [
-        { text: '초대 코드 보기', onPress: showInviteCode },
-        { text: '로그아웃', style: 'destructive', onPress: confirmSignOut },
-        { text: '취소', style: 'cancel' },
+        { text: 'Show Invite Code', onPress: showInviteCode },
+        { text: 'Sign Out', style: 'destructive', onPress: confirmSignOut },
+        { text: 'Cancel', style: 'cancel' },
       ]);
     }
   };
@@ -226,7 +226,9 @@ export default function CalendarScreen() {
       <CalendarHeader
         selectedDate={selectedDate}
         anniversary={space?.anniversary_date ? fromDateKey(space.anniversary_date) : null}
-        myName={me?.nickname || '나'}
+        myName={me?.nickname || 'Me'}
+        myColor={me?.color_hex || DEFAULT_MY_COLOR}
+        partnerColor={partner?.color_hex || DEFAULT_PARTNER_COLOR}
         partnerName={partner?.nickname ?? null}
         isMonthView={isMonthView}
         onToggleMonthView={toggleMonthView}
@@ -251,10 +253,10 @@ export default function CalendarScreen() {
         {loading ? (
           <ActivityIndicator size="small" />
         ) : (
-          <Text style={styles.dayBarCount}>{dayEvents.length > 0 ? `일정 ${dayEvents.length}개` : '일정 없음'}</Text>
+          <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? 'No events' : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}</Text>
         )}
       </View>
-      {error && <Text style={styles.error}>일정을 불러오지 못했어요: {error}</Text>}
+      {error && <Text style={styles.error}>Could not load events: {error}</Text>}
 
       <DayTimeline
         date={selectedDate}
@@ -269,7 +271,7 @@ export default function CalendarScreen() {
       <Pressable
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         onPress={() => openAddModal()}
-        accessibilityLabel="일정 추가"
+        accessibilityLabel="Add event"
       >
         <Ionicons name="add" size={32} color="#fff" />
       </Pressable>

@@ -114,7 +114,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
       .on<CalendarEvent>('postgres_changes', { event: 'DELETE', schema: 'public', table: 'events' }, handleChange)
       .subscribe((status) => {
         if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-          console.warn('[events] realtime 상태:', status);
+          console.warn('[events] realtime status:', status);
         }
       });
 

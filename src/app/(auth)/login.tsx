@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { IOS } from '../../lib/colors';
+import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
 import { supabase } from '../../lib/supabase';
 
 type Mode = 'signIn' | 'signUp';
@@ -27,16 +27,16 @@ export default function LoginScreen() {
   const isSignUp = mode === 'signUp';
 
   const validate = (): string | null => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return '올바른 이메일 주소를 입력해 주세요.';
-    if (password.length < 6) return '비밀번호는 6자 이상이어야 해요.';
-    if (isSignUp && password !== passwordConfirm) return '비밀번호가 서로 달라요.';
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Please enter a valid email address.';
+    if (password.length < 6) return 'Password must be at least 6 characters.';
+    if (isSignUp && password !== passwordConfirm) return 'Passwords do not match.';
     return null;
   };
 
   const handleSubmit = async () => {
     const message = validate();
     if (message) {
-      Alert.alert('확인해 주세요', message);
+      Alert.alert('Check your input', message);
       return;
     }
 
@@ -50,7 +50,7 @@ export default function LoginScreen() {
         if (error) throw error;
         // 이메일 인증이 켜져 있으면 session 이 null 로 옵니다.
         if (!data.session) {
-          Alert.alert('메일을 확인해 주세요', '가입 확인 메일을 보냈어요. 인증 후 로그인해 주세요.');
+          Alert.alert('Check your email', 'We sent you a confirmation link. Please verify your email, then sign in.');
           setMode('signIn');
         }
         // session 이 있으면 _layout.tsx 가 자동으로 온보딩으로 이동시킵니다.
@@ -63,7 +63,7 @@ export default function LoginScreen() {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      Alert.alert(isSignUp ? '회원가입 실패' : '로그인 실패', translateAuthError(msg));
+      Alert.alert(isSignUp ? 'Sign up failed' : 'Sign in failed', translateAuthError(msg));
     } finally {
       setLoading(false);
     }
@@ -76,15 +76,19 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.hero}>
-          <Text style={styles.logo}>💞</Text>
+          {/* 두 사람을 뜻하는 겹친 원 로고 (홈 배너 아바타와 같은 모티프) */}
+          <View style={styles.logo}>
+            <View style={[styles.logoCircle, { backgroundColor: DEFAULT_MY_COLOR }]} />
+            <View style={[styles.logoCircle, styles.logoOverlap, { backgroundColor: DEFAULT_PARTNER_COLOR }]} />
+          </View>
           <Text style={styles.title}>via</Text>
-          <Text style={styles.subtitle}>우리 둘만의 하루를 한눈에</Text>
+          <Text style={styles.subtitle}>Your days together, at a glance</Text>
         </View>
 
         <View style={styles.form}>
           <TextInput
             style={styles.input}
-            placeholder="이메일"
+            placeholder="Email"
             placeholderTextColor={IOS.secondaryLabel}
             autoCapitalize="none"
             autoCorrect={false}
@@ -97,7 +101,7 @@ export default function LoginScreen() {
           />
           <TextInput
             style={styles.input}
-            placeholder="비밀번호 (6자 이상)"
+            placeholder="Password (6+ characters)"
             placeholderTextColor={IOS.secondaryLabel}
             secureTextEntry
             textContentType={isSignUp ? 'newPassword' : 'password'}
@@ -110,7 +114,7 @@ export default function LoginScreen() {
           {isSignUp && (
             <TextInput
               style={styles.input}
-              placeholder="비밀번호 확인"
+              placeholder="Confirm password"
               placeholderTextColor={IOS.secondaryLabel}
               secureTextEntry
               textContentType="newPassword"
@@ -129,7 +133,7 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.primaryButtonText}>{isSignUp ? '회원가입' : '로그인'}</Text>
+              <Text style={styles.primaryButtonText}>{isSignUp ? 'Create Account' : 'Sign In'}</Text>
             )}
           </Pressable>
 
@@ -141,8 +145,8 @@ export default function LoginScreen() {
             }}
           >
             <Text style={styles.switchText}>
-              {isSignUp ? '이미 계정이 있어요 · ' : '처음이신가요? · '}
-              <Text style={styles.switchTextStrong}>{isSignUp ? '로그인' : '회원가입'}</Text>
+              {isSignUp ? 'Already have an account? ' : 'New here? '}
+              <Text style={styles.switchTextStrong}>{isSignUp ? 'Sign In' : 'Create Account'}</Text>
             </Text>
           </Pressable>
         </View>
@@ -152,9 +156,9 @@ export default function LoginScreen() {
 }
 
 function translateAuthError(message: string): string {
-  if (message.includes('Invalid login credentials')) return '이메일 또는 비밀번호가 올바르지 않아요.';
-  if (message.includes('User already registered')) return '이미 가입된 이메일이에요.';
-  if (message.includes('Email not confirmed')) return '이메일 인증을 먼저 완료해 주세요.';
+  if (message.includes('Invalid login credentials')) return 'Incorrect email or password.';
+  if (message.includes('User already registered')) return 'This email is already registered.';
+  if (message.includes('Email not confirmed')) return 'Please confirm your email first.';
   return message;
 }
 
@@ -162,7 +166,9 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: IOS.background },
   container: { flex: 1, paddingHorizontal: 24, justifyContent: 'center' },
   hero: { alignItems: 'center', marginBottom: 40 },
-  logo: { fontSize: 48 },
+  logo: { flexDirection: 'row' },
+  logoCircle: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: IOS.background },
+  logoOverlap: { marginLeft: -14 },
   title: { fontSize: 34, fontWeight: '800', color: IOS.label, marginTop: 8, letterSpacing: -0.5 },
   subtitle: { fontSize: 15, color: IOS.secondaryLabel, marginTop: 6 },
   form: { gap: 12 },

@@ -40,11 +40,11 @@ interface Props {
 }
 
 const REMIND_OPTIONS: { label: string; value: number | null }[] = [
-  { label: '없음', value: null },
-  { label: '정시', value: 0 },
-  { label: '10분 전', value: 10 },
-  { label: '30분 전', value: 30 },
-  { label: '1시간 전', value: 60 },
+  { label: 'None', value: null },
+  { label: 'At time of event', value: 0 },
+  { label: '10 min before', value: 10 },
+  { label: '30 min before', value: 30 },
+  { label: '1 hour before', value: 60 },
 ];
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -74,12 +74,12 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
     setSaving(false);
   }, [visible, initialStart]);
 
-  const myName = me?.nickname || '나';
-  const partnerName = partner?.nickname || '상대';
+  const myName = me?.nickname || 'Me';
+  const partnerName = partner?.nickname || 'Partner';
   const ownerOptions: { value: OwnerType; label: string; color: string }[] = [
     { value: 'me', label: myName, color: me?.color_hex || DEFAULT_MY_COLOR },
     { value: 'partner', label: partnerName, color: partner?.color_hex || DEFAULT_PARTNER_COLOR },
-    { value: 'both', label: '함께', color: BOTH_COLOR },
+    { value: 'both', label: 'Together', color: BOTH_COLOR },
   ];
 
   const onChangeStart = (_: DateTimePickerEvent, date?: Date) => {
@@ -96,7 +96,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('제목을 입력해 주세요');
+      Alert.alert('Please enter a title');
       return;
     }
 
@@ -107,7 +107,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
       finalStart = startOfDay(start);
       finalEnd = addDays(startOfDay(end < start ? start : end), 1);
     } else if (end.getTime() <= start.getTime()) {
-      Alert.alert('종료 시간은 시작 시간보다 늦어야 해요');
+      Alert.alert('End time must be after start time');
       return;
     }
 
@@ -126,7 +126,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
       onClose();
     } catch (e) {
       const msg = typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-      Alert.alert('저장 실패', msg);
+      Alert.alert('Could not save', msg);
     } finally {
       setSaving(false);
     }
@@ -141,11 +141,11 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
           {/* 네비게이션 바 */}
           <View style={styles.navBar}>
             <Pressable onPress={onClose} hitSlop={10} disabled={saving}>
-              <Text style={styles.navCancel}>취소</Text>
+              <Text style={styles.navCancel}>Cancel</Text>
             </Pressable>
-            <Text style={styles.navTitle}>새로운 일정</Text>
+            <Text style={styles.navTitle}>New Event</Text>
             <Pressable onPress={handleSave} hitSlop={10} disabled={saving}>
-              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>추가</Text>}
+              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>Add</Text>}
             </Pressable>
           </View>
 
@@ -154,7 +154,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
             <View style={styles.group}>
               <TextInput
                 style={styles.textRow}
-                placeholder="제목"
+                placeholder="Title"
                 placeholderTextColor={IOS.secondaryLabel}
                 value={title}
                 onChangeText={setTitle}
@@ -164,7 +164,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
               <View style={styles.separator} />
               <TextInput
                 style={styles.textRow}
-                placeholder="위치"
+                placeholder="Location"
                 placeholderTextColor={IOS.secondaryLabel}
                 value={location}
                 onChangeText={setLocation}
@@ -172,40 +172,40 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
             </View>
 
             {/* 시간 */}
-            <View style={styles.group}>
+            <View style={[styles.group, styles.timeGroup]}>
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>하루 종일</Text>
+                <Text style={styles.rowLabel}>All-day</Text>
                 <Switch value={isAllDay} onValueChange={setIsAllDay} />
               </View>
               <View style={styles.separator} />
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>시작</Text>
+                <Text style={styles.rowLabel}>Starts</Text>
                 <DateTimePicker
                   value={start}
                   mode={pickerMode}
                   display="compact"
                   minuteInterval={5}
-                  locale="ko-KR"
+                  locale="en-US"
                   onChange={onChangeStart}
                 />
               </View>
               <View style={styles.separator} />
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>종료</Text>
+                <Text style={styles.rowLabel}>Ends</Text>
                 <DateTimePicker
                   value={end}
                   mode={pickerMode}
                   display="compact"
                   minuteInterval={5}
                   minimumDate={isAllDay ? startOfDay(start) : start}
-                  locale="ko-KR"
+                  locale="en-US"
                   onChange={onChangeEnd}
                 />
               </View>
             </View>
 
             {/* 누구의 일정? */}
-            <Text style={styles.groupHeader}>누구의 일정인가요?</Text>
+            <Text style={styles.groupHeader}>WHOSE EVENT?</Text>
             <View style={styles.ownerRow}>
               {ownerOptions.map((opt) => {
                 const selected = ownerType === opt.value;
@@ -236,7 +236,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
             </View>
 
             {/* 알림 */}
-            <Text style={styles.groupHeader}>알림</Text>
+            <Text style={styles.groupHeader}>ALERT</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.remindRow}>
               {REMIND_OPTIONS.map((opt) => {
                 const selected = remind === opt.value;
@@ -253,11 +253,11 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
             </ScrollView>
 
             {/* 메모 */}
-            <Text style={styles.groupHeader}>메모</Text>
-            <View style={styles.group}>
+            <Text style={styles.groupHeader}>NOTES</Text>
+            <View style={[styles.group, styles.groupAfterHeader]}>
               <TextInput
                 style={[styles.textRow, styles.memo]}
-                placeholder="메모를 남겨 주세요"
+                placeholder="Add notes"
                 placeholderTextColor={IOS.secondaryLabel}
                 value={memo}
                 onChangeText={setMemo}
@@ -287,13 +287,16 @@ const styles = StyleSheet.create({
   navDone: { fontSize: 17, fontWeight: '700', color: IOS.red },
   content: { paddingHorizontal: 16, paddingBottom: 48 },
   group: { backgroundColor: IOS.background, borderRadius: 12, marginTop: 20, overflow: 'hidden' },
+  timeGroup: { marginTop: 28 },
+  groupAfterHeader: { marginTop: 0 },
   groupHeader: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 24, marginBottom: 8, marginLeft: 4 },
   textRow: { minHeight: 46, paddingHorizontal: 16, fontSize: 17, color: IOS.label },
   memo: { minHeight: 100, paddingTop: 12 },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: IOS.separator, marginLeft: 16 },
   row: {
-    minHeight: 50,
+    minHeight: 54,
     paddingHorizontal: 16,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

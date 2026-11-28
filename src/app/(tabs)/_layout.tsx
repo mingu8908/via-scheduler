@@ -17,14 +17,14 @@ export default function TabsLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            title: '캘린더',
+            title: 'Calendar',
             tabBarIcon: ({ color, size }) => <Ionicons name="calendar" color={color} size={size} />,
           }}
         />
         <Tabs.Screen
           name="settings"
           options={{
-            title: '설정',
+            title: 'Settings',
             tabBarIcon: ({ color, size }) => <Ionicons name="settings-outline" color={color} size={size} />,
           }}
         />

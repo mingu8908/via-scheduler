@@ -1,64 +1,107 @@
-import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
+import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useCouple } from '../../hooks/useCouple';
 import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
-import { fromDateKey, getDdayCount } from '../../lib/dates';
+import { fromDateKey, getDdayCount, toDateKey } from '../../lib/dates';
+import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 
 export default function SettingsScreen() {
   const { session, signOut } = useAuth();
-  const { space, me, partner } = useCouple();
+  const { space, me, partner, reload } = useCouple();
 
-  const anniversary = space?.anniversary_date ? fromDateKey(space.anniversary_date) : null;
+  const savedAnniversary = space?.anniversary_date ? fromDateKey(space.anniversary_date) : null;
+  const [anniversary, setAnniversary] = useState<Date>(savedAnniversary ?? new Date());
+  const [savingDate, setSavingDate] = useState(false);
+
+  // 상대가 날짜를 바꾸면(Realtime) 화면 값도 따라가기
+  useEffect(() => {
+    if (space?.anniversary_date) setAnniversary(fromDateKey(space.anniversary_date));
+  }, [space?.anniversary_date]);
+
+  const saveAnniversary = async (date: Date) => {
+    if (!space) return;
+    const key = toDateKey(date);
+    if (key === space.anniversary_date) return;
+    setSavingDate(true);
+    const { error } = await supabase.from('spaces').update({ anniversary_date: key }).eq('id', space.id);
+    setSavingDate(false);
+    if (error) {
+      Alert.alert('Could not update anniversary', error.message);
+      if (savedAnniversary) setAnniversary(savedAnniversary);
+      return;
+    }
+    await reload();
+  };
+
+  const onChangeAnniversary = (event: DateTimePickerEvent, date?: Date) => {
+    if (event.type === 'dismissed' || !date) return;
+    setAnniversary(date);
+    saveAnniversary(date);
+  };
 
   const shareCode = async () => {
     if (!space) return;
-    await Share.share({ message: `via 초대 코드: ${space.invite_code}` });
+    await Share.share({ message: `Join our shared calendar on via! Invite code: ${space.invite_code}` });
   };
 
   const confirmSignOut = () => {
-    Alert.alert('로그아웃할까요?', undefined, [
-      { text: '취소', style: 'cancel' },
-      { text: '로그아웃', style: 'destructive', onPress: signOut },
+    Alert.alert('Sign out?', 'You can sign in with a different account.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
     ]);
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.largeTitle}>설정</Text>
+        <Text style={styles.largeTitle}>Settings</Text>
 
-        <Text style={styles.header}>우리</Text>
+        <Text style={styles.header}>COUPLE</Text>
         <View style={styles.group}>
-          <Row
-            label={me?.nickname || '나'}
-            value={session?.user.email ?? ''}
-            dot={me?.color_hex || DEFAULT_MY_COLOR}
-          />
+          <Row label={me?.nickname || 'Me'} value={session?.user.email ?? ''} dot={me?.color_hex || DEFAULT_MY_COLOR} />
           <View style={styles.separator} />
           <Row
-            label={partner?.nickname || '상대방'}
-            value={partner ? '연결됨' : '초대 코드를 공유해 주세요'}
+            label={partner?.nickname || 'Partner'}
+            value={partner ? 'Connected' : 'Share your invite code'}
             dot={partner?.color_hex || DEFAULT_PARTNER_COLOR}
-          />
-          <View style={styles.separator} />
-          <Row
-            label="처음 만난 날"
-            value={anniversary ? `${space?.anniversary_date} · D+${getDdayCount(anniversary)}` : '-'}
           />
         </View>
 
-        <Text style={styles.header}>초대</Text>
+        <Text style={styles.header}>D-DAY</Text>
         <View style={styles.group}>
-          <Pressable onPress={shareCode}>
-            <Row label="초대 코드" value={space?.invite_code ?? '-'} valueStyle={styles.code} />
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Anniversary</Text>
+            <View style={styles.rowRight}>
+              {savingDate && <ActivityIndicator size="small" style={styles.spinner} />}
+              <DateTimePicker
+                value={anniversary}
+                mode="date"
+                display={Platform.OS === 'ios' ? 'compact' : 'default'}
+                maximumDate={new Date()}
+                locale="en-US"
+                onChange={onChangeAnniversary}
+              />
+            </View>
+          </View>
+          <View style={styles.separator} />
+          <Row label="Today is" value={`D+${getDdayCount(anniversary)}`} valueStyle={styles.dday} />
+        </View>
+        <Text style={styles.footer}>Changing this updates the D-day for both of you.</Text>
+
+        <Text style={styles.header}>INVITE</Text>
+        <View style={styles.group}>
+          <Pressable onPress={shareCode} style={({ pressed }) => pressed && styles.pressed}>
+            <Row label="Invite Code" value={space?.invite_code ?? '-'} valueStyle={styles.code} />
           </Pressable>
         </View>
 
         <View style={[styles.group, styles.signOutGroup]}>
-          <Pressable onPress={confirmSignOut} style={styles.signOutRow}>
-            <Text style={styles.signOutText}>로그아웃</Text>
+          <Pressable onPress={confirmSignOut} style={({ pressed }) => [styles.signOutRow, pressed && styles.pressed]}>
+            <Text style={styles.signOutText}>Sign Out</Text>
           </Pressable>
         </View>
       </ScrollView>
@@ -80,7 +123,7 @@ function Row({
   return (
     <View style={styles.row}>
       <View style={styles.rowLeft}>
-        {dot && <View style={[styles.dot, { backgroundColor: dot }]} />}
+        {dot ? <View style={[styles.dot, { backgroundColor: dot }]} /> : null}
         <Text style={styles.rowLabel}>{label}</Text>
       </View>
       <Text style={[styles.rowValue, valueStyle]} numberOfLines={1}>
@@ -95,21 +138,26 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 48 },
   largeTitle: { fontSize: 32, fontWeight: '800', color: IOS.label, marginTop: 8, letterSpacing: -0.5 },
   header: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 24, marginBottom: 8, marginLeft: 4 },
+  footer: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 6, marginLeft: 4 },
   group: { backgroundColor: IOS.background, borderRadius: 12, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, backgroundColor: IOS.separator, marginLeft: 16 },
   row: {
-    minHeight: 48,
+    minHeight: 50,
     paddingHorizontal: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   rowLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowRight: { flexDirection: 'row', alignItems: 'center' },
+  spinner: { marginRight: 8 },
   dot: { width: 12, height: 12, borderRadius: 6 },
   rowLabel: { fontSize: 16, color: IOS.label },
   rowValue: { fontSize: 15, color: IOS.secondaryLabel, flexShrink: 1, marginLeft: 12 },
+  dday: { fontWeight: '700', color: IOS.label },
   code: { fontWeight: '700', letterSpacing: 2, color: IOS.blue },
+  pressed: { opacity: 0.6 },
   signOutGroup: { marginTop: 32 },
-  signOutRow: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  signOutRow: { minHeight: 50, alignItems: 'center', justifyContent: 'center' },
   signOutText: { fontSize: 16, color: IOS.red, fontWeight: '600' },
 });

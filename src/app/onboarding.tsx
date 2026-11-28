@@ -40,11 +40,11 @@ export default function OnboardingScreen() {
 
   const validateProfile = (): boolean => {
     if (!nickname.trim()) {
-      Alert.alert('닉네임을 입력해 주세요');
+      Alert.alert('Please enter a nickname');
       return false;
     }
     if (nickname.trim().length > 12) {
-      Alert.alert('닉네임은 12자 이하로 입력해 주세요');
+      Alert.alert('Nickname must be 12 characters or fewer');
       return false;
     }
     return true;
@@ -61,12 +61,12 @@ export default function OnboardingScreen() {
       });
       if (error) throw error;
       const row = (Array.isArray(data) ? data[0] : data) as CreatedSpace | undefined;
-      if (!row?.invite_code) throw new Error('초대 코드를 받지 못했어요.');
+      if (!row?.invite_code) throw new Error('No invite code was returned.');
       // 여기서는 refreshProfile 을 호출하지 않습니다.
       // (호출하면 _layout 이 즉시 메인으로 보내서 초대 코드를 볼 수 없음)
       setCreated(row);
     } catch (e) {
-      Alert.alert('공간 만들기 실패', translateRpcError(e));
+      Alert.alert('Could not create space', translateRpcError(e));
     } finally {
       setLoading(false);
     }
@@ -76,7 +76,7 @@ export default function OnboardingScreen() {
     if (!validateProfile()) return;
     const code = inviteCode.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) {
-      Alert.alert('초대 코드는 6자리 영문 대문자/숫자예요');
+      Alert.alert('Invite codes are 6 letters or numbers');
       return;
     }
     setLoading(true);
@@ -90,7 +90,7 @@ export default function OnboardingScreen() {
       // space_id 가 채워지면 _layout 이 메인 캘린더로 이동시킵니다.
       await refreshProfile();
     } catch (e) {
-      Alert.alert('참여 실패', translateRpcError(e));
+      Alert.alert('Could not join', translateRpcError(e));
     } finally {
       setLoading(false);
     }
@@ -105,7 +105,7 @@ export default function OnboardingScreen() {
   const handleShareCode = async () => {
     if (!created) return;
     await Share.share({
-      message: `via 에서 우리 커플 캘린더에 들어와 줘! 초대 코드: ${created.invite_code}`,
+      message: `Join our shared calendar on via! Invite code: ${created.invite_code}`,
     });
   };
 
@@ -119,8 +119,8 @@ export default function OnboardingScreen() {
       <SafeAreaView style={styles.safe}>
         <View style={styles.doneContainer}>
           <Text style={styles.doneEmoji}>🎉</Text>
-          <Text style={styles.doneTitle}>커플 공간이 만들어졌어요</Text>
-          <Text style={styles.doneDesc}>상대방에게 아래 초대 코드를 알려 주세요.</Text>
+          <Text style={styles.doneTitle}>Your space is ready</Text>
+          <Text style={styles.doneDesc}>Share this invite code with your partner.</Text>
 
           <View style={styles.codeBox}>
             {created.invite_code.split('').map((ch, i) => (
@@ -131,18 +131,18 @@ export default function OnboardingScreen() {
           </View>
 
           <Text style={styles.ddayPreview}>
-            오늘은 D+{getDdayCount(anniversary)} 💕
+            Today is D+{getDdayCount(anniversary)}
           </Text>
 
           <Pressable style={({ pressed }) => [styles.secondaryButton, pressed && styles.pressed]} onPress={handleShareCode}>
-            <Text style={styles.secondaryButtonText}>초대 코드 공유하기</Text>
+            <Text style={styles.secondaryButtonText}>Share Invite Code</Text>
           </Pressable>
           <Pressable
             style={({ pressed }) => [styles.primaryButton, styles.fullWidth, (pressed || loading) && styles.pressed]}
             onPress={handleStart}
             disabled={loading}
           >
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>캘린더 시작하기</Text>}
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Open Calendar</Text>}
           </Pressable>
         </View>
       </SafeAreaView>
@@ -154,21 +154,21 @@ export default function OnboardingScreen() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={styles.largeTitle}>우리 공간 연결하기</Text>
+          <Text style={styles.largeTitle}>Connect with your partner</Text>
           <Text style={styles.caption}>{session?.user.email}</Text>
 
           {/* 프로필 */}
-          <Text style={styles.sectionHeader}>내 프로필</Text>
+          <Text style={styles.sectionHeader}>YOUR PROFILE</Text>
           <View style={styles.card}>
             <TextInput
               style={styles.input}
-              placeholder="닉네임 (예: 밍구)"
+              placeholder="Nickname (e.g. Mingu)"
               placeholderTextColor={IOS.secondaryLabel}
               value={nickname}
               onChangeText={setNickname}
               maxLength={12}
             />
-            <Text style={styles.label}>내 색상</Text>
+            <Text style={styles.label}>Your color</Text>
             <View style={styles.colorRow}>
               {PROFILE_COLORS.map((c) => {
                 const selected = c === color;
@@ -177,7 +177,7 @@ export default function OnboardingScreen() {
                     key={c}
                     onPress={() => setColor(c)}
                     style={[styles.colorDotOuter, selected && { borderColor: c }]}
-                    accessibilityLabel={`색상 ${c}`}
+                    accessibilityLabel={`Color ${c}`}
                   >
                     <View style={[styles.colorDot, { backgroundColor: c }]} />
                   </Pressable>
@@ -185,7 +185,7 @@ export default function OnboardingScreen() {
               })}
             </View>
             <View style={[styles.previewChip, { backgroundColor: `${color}2E`, borderLeftColor: color }]}>
-              <Text style={[styles.previewText, { color }]}>{nickname.trim() || '나'}의 일정은 이렇게 보여요</Text>
+              <Text style={[styles.previewText, { color }]}>{nickname.trim() || 'Your'}{nickname.trim() ? "'s" : ''} events will look like this</Text>
             </View>
           </View>
 
@@ -198,7 +198,7 @@ export default function OnboardingScreen() {
                 style={[styles.segmentItem, mode === m && styles.segmentItemActive]}
               >
                 <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
-                  {m === 'create' ? '새 공간 만들기' : '초대 코드로 참여'}
+                  {m === 'create' ? 'Create a Space' : 'Join with Code'}
                 </Text>
               </Pressable>
             ))}
@@ -206,7 +206,7 @@ export default function OnboardingScreen() {
 
           {mode === 'create' ? (
             <View style={styles.card}>
-              <Text style={styles.label}>처음 만난 날 (디데이 기준)</Text>
+              <Text style={styles.label}>Anniversary (used for the D-day count)</Text>
               <View style={styles.pickerRow}>
                 <DateTimePicker
                   value={anniversary}
@@ -214,7 +214,7 @@ export default function OnboardingScreen() {
                   display={Platform.OS === 'ios' ? 'compact' : 'default'}
                   maximumDate={new Date()}
                   onChange={onChangeAnniversary}
-                  locale="ko-KR"
+                  locale="en-US"
                 />
                 <Text style={styles.ddayBadge}>D+{getDdayCount(anniversary)}</Text>
               </View>
@@ -223,12 +223,12 @@ export default function OnboardingScreen() {
                 onPress={handleCreate}
                 disabled={loading}
               >
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>공간 만들고 코드 받기</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Create Space & Get Code</Text>}
               </Pressable>
             </View>
           ) : (
             <View style={styles.card}>
-              <Text style={styles.label}>상대방에게 받은 6자리 코드</Text>
+              <Text style={styles.label}>6-character code from your partner</Text>
               <TextInput
                 style={[styles.input, styles.codeInput]}
                 placeholder="ABC123"
@@ -244,13 +244,13 @@ export default function OnboardingScreen() {
                 onPress={handleJoin}
                 disabled={loading}
               >
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>참여하기</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Join</Text>}
               </Pressable>
             </View>
           )}
 
           <Pressable onPress={signOut} style={styles.signOut}>
-            <Text style={styles.signOutText}>다른 계정으로 로그인</Text>
+            <Text style={styles.signOutText}>Sign in with a different account</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -261,12 +261,12 @@ export default function OnboardingScreen() {
 function translateRpcError(e: unknown): string {
   const msg =
     typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-  if (msg.includes('INVALID_INVITE_CODE')) return '존재하지 않는 초대 코드예요.';
-  if (msg.includes('SPACE_FULL')) return '이미 두 사람이 연결된 공간이에요.';
-  if (msg.includes('ALREADY_IN_SPACE')) return '이미 커플 공간에 연결되어 있어요. 앱을 다시 열어 주세요.';
-  if (msg.includes('NOT_AUTHENTICATED')) return '로그인이 만료됐어요. 다시 로그인해 주세요.';
+  if (msg.includes('INVALID_INVITE_CODE')) return 'That invite code does not exist.';
+  if (msg.includes('SPACE_FULL')) return 'This space already has two people.';
+  if (msg.includes('ALREADY_IN_SPACE')) return 'You are already in a space. Please restart the app.';
+  if (msg.includes('NOT_AUTHENTICATED')) return 'Your session expired. Please sign in again.';
   if (msg.includes('Could not find the function')) {
-    return 'Supabase 에 create_couple_space / join_couple_space 함수가 없어요. supabase/migrations 의 SQL 을 먼저 실행해 주세요.';
+    return 'create_couple_space / join_couple_space are missing in Supabase. Run the SQL in supabase/migrations first.';
   }
   return msg;
 }

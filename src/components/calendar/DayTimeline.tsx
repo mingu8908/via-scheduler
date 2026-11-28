@@ -90,7 +90,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
     <View style={styles.container}>
       {allDayEvents.length > 0 && (
         <View style={styles.allDayRow}>
-          <Text style={styles.allDayLabel}>종일</Text>
+          <Text style={styles.allDayLabel}>all-day</Text>
           <View style={styles.allDayList}>
             {allDayEvents.map((ev) => {
               const palette = getEventPalette(ev, viewerId, me, partner);
@@ -154,7 +154,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
         {isToday && (
           <View style={[styles.nowRow, { top: nowY - 6 }]} pointerEvents="none">
             <View style={styles.nowLabelBox}>
-              <Text style={styles.nowLabel}>{formatTime(now).replace('오전 ', '').replace('오후 ', '')}</Text>
+              <Text style={styles.nowLabel}>{formatTime(now).replace(/\s?(AM|PM)$/, '')}</Text>
             </View>
             <View style={styles.nowDot} />
             <View style={styles.nowLine} />

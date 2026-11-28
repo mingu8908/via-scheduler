@@ -1,28 +1,37 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { IOS } from '../../lib/colors';
-import { formatYearMonth, getDdayCount } from '../../lib/dates';
+import { IOS, withAlpha } from '../../lib/colors';
+import { formatLongDate, formatYearMonth, getDdayCount } from '../../lib/dates';
 
 interface Props {
   selectedDate: Date;
   anniversary: Date | null;
   myName: string;
+  myColor: string;
   partnerName: string | null;
+  partnerColor: string;
   isMonthView: boolean;
   onToggleMonthView: () => void;
   onPressToday: () => void;
   /** 오른쪽 위 프로필 버튼 (초대 코드 / 설정 / 로그아웃 메뉴) */
   onPressMenu: () => void;
-  /** 디데이 배너 탭 (상대가 아직 없으면 초대 코드 보기) */
+  /** 디데이 배너 탭 (초대 코드 보기) */
   onPressBanner: () => void;
+}
+
+function initialOf(name: string): string {
+  const trimmed = name.trim();
+  return trimmed ? Array.from(trimmed)[0].toUpperCase() : '?';
 }
 
 export function CalendarHeader({
   selectedDate,
   anniversary,
   myName,
+  myColor,
   partnerName,
+  partnerColor,
   isMonthView,
   onToggleMonthView,
   onPressToday,
@@ -45,13 +54,13 @@ export function CalendarHeader({
         </Pressable>
         <View style={styles.actions}>
           <Pressable onPress={onPressToday} style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}>
-            <Text style={styles.todayText}>오늘</Text>
+            <Text style={styles.todayText}>Today</Text>
           </Pressable>
           <Pressable
             onPress={onPressMenu}
             hitSlop={8}
             style={({ pressed }) => pressed && styles.pressed}
-            accessibilityLabel="메뉴"
+            accessibilityLabel="Menu"
           >
             <Ionicons name="person-circle-outline" size={30} color={IOS.red} />
           </Pressable>
@@ -60,9 +69,37 @@ export function CalendarHeader({
 
       {dday !== null && (
         <Pressable onPress={onPressBanner} style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
-          <Text style={styles.bannerNames} numberOfLines={1}>
-            {myName} <Text style={styles.heart}>♥</Text> {partnerName ?? '상대를 기다리는 중 · 초대 코드 보기'}
-          </Text>
+          {/* 두 사람의 색상 아바타를 살짝 겹쳐서 커플을 표현 */}
+          <View style={styles.avatars}>
+            <View style={[styles.avatar, { backgroundColor: myColor }]}>
+              <Text style={styles.avatarText}>{initialOf(myName)}</Text>
+            </View>
+            <View
+              style={[
+                styles.avatar,
+                styles.avatarOverlap,
+                partnerName
+                  ? { backgroundColor: partnerColor }
+                  : { backgroundColor: withAlpha(IOS.secondaryLabel, 0.25) },
+              ]}
+            >
+              {partnerName ? (
+                <Text style={styles.avatarText}>{initialOf(partnerName)}</Text>
+              ) : (
+                <Ionicons name="add" size={18} color={IOS.secondaryLabel} />
+              )}
+            </View>
+          </View>
+
+          <View style={styles.bannerTextBox}>
+            <Text style={styles.bannerNames} numberOfLines={1}>
+              {partnerName ? `${myName} & ${partnerName}` : 'Waiting for your partner'}
+            </Text>
+            <Text style={styles.bannerSub} numberOfLines={1}>
+              {partnerName && anniversary ? `Since ${formatLongDate(anniversary)}` : 'Tap to share your invite code'}
+            </Text>
+          </View>
+
           <Text style={styles.bannerDday}>{dday > 0 ? `D+${dday}` : `D${dday - 1}`}</Text>
         </Pressable>
       )}
@@ -73,7 +110,7 @@ export function CalendarHeader({
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, backgroundColor: IOS.background },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titleButton: { flexDirection: 'row', alignItems: 'center' },
+  titleButton: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontSize: 28, fontWeight: '800', color: IOS.label, letterSpacing: -0.5 },
   chevron: { marginLeft: 4, marginTop: 2 },
@@ -89,13 +126,25 @@ const styles = StyleSheet.create({
     marginTop: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#FFF0F3',
-    borderRadius: 12,
-    paddingHorizontal: 14,
+    backgroundColor: IOS.groupedBackground,
+    borderRadius: 14,
+    paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  bannerNames: { flex: 1, fontSize: 14, fontWeight: '600', color: '#5C2B36', marginRight: 8 },
-  heart: { color: '#FF2D55' },
-  bannerDday: { fontSize: 18, fontWeight: '800', color: '#FF2D55' },
+  avatars: { flexDirection: 'row', marginRight: 10 },
+  avatar: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: IOS.groupedBackground,
+  },
+  avatarOverlap: { marginLeft: -10 },
+  avatarText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  bannerTextBox: { flex: 1, marginRight: 8 },
+  bannerNames: { fontSize: 15, fontWeight: '700', color: IOS.label },
+  bannerSub: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 1 },
+  bannerDday: { fontSize: 20, fontWeight: '800', color: IOS.label, letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
 });

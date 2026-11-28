@@ -2,7 +2,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOS } from '../../lib/colors';
-import { addMonths, getMonthGrid, isSameDay, isSameMonth, toDateKey, WEEKDAY_LABELS } from '../../lib/dates';
+import { addMonths, formatYearMonth, getMonthGrid, isSameDay, isSameMonth, toDateKey, WEEKDAY_LABELS } from '../../lib/dates';
 import { DayCell } from './DayCell';
 
 interface Props {
@@ -25,9 +25,7 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, dotColors
         <Pressable onPress={() => onChangeMonth(addMonths(selectedDate, -1))} hitSlop={10}>
           <Ionicons name="chevron-back" size={22} color={IOS.red} />
         </Pressable>
-        <Text style={styles.navTitle}>
-          {selectedDate.getMonth() + 1}월
-        </Text>
+        <Text style={styles.navTitle}>{formatYearMonth(selectedDate)}</Text>
         <Pressable onPress={() => onChangeMonth(addMonths(selectedDate, 1))} hitSlop={10}>
           <Ionicons name="chevron-forward" size={22} color={IOS.red} />
         </Pressable>
@@ -35,7 +33,7 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, dotColors
 
       <View style={styles.weekdayRow}>
         {WEEKDAY_LABELS.map((label, i) => (
-          <Text key={label} style={[styles.weekday, i === 0 && { color: IOS.red }]}>
+          <Text key={`${label}-${i}`} style={[styles.weekday, i === 0 && { color: IOS.red }]}>
             {label}
           </Text>
         ))}
