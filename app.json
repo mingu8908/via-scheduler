@@ -4,11 +4,11 @@
     "slug": "temp-app",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/via-icon.png",
     "scheme": "tempapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/expo.icon"
+      "icon": "./assets/images/via-icon.png"
     },
     "android": {
       "adaptiveIcon": {
@@ -28,8 +28,8 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#208AEF",
-          "image": "./assets/images/splash-icon.png",
+          "backgroundColor": "#F8FAFC",
+          "image": "./assets/images/via-splash-icon.png",
           "imageWidth": 76
         }
       ],
