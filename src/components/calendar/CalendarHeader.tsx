@@ -2,7 +2,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOS, withAlpha } from '../../lib/colors';
-import { formatLongDate, formatYearMonth, getDdayCount } from '../../lib/dates';
+import { ViaLogo } from '../ViaLogo';
+import { formatLongDate, getDdayCount, MONTH_NAMES } from '../../lib/dates';
 
 interface Props {
   selectedDate: Date;
@@ -44,7 +45,14 @@ export function CalendarHeader({
     <View style={styles.container}>
       <View style={styles.topRow}>
         <Pressable onPress={onToggleMonthView} style={styles.titleButton} hitSlop={8}>
-          <Text style={styles.title}>{formatYearMonth(selectedDate)}</Text>
+          <ViaLogo size={38} />
+          {/* 애플 캘린더처럼 연도는 위에 작게, 월은 크게 */}
+          <View style={styles.titleBox}>
+            <Text style={styles.titleYear}>{selectedDate.getFullYear()}</Text>
+            <Text style={styles.title} numberOfLines={1}>
+              {MONTH_NAMES[selectedDate.getMonth()]}
+            </Text>
+          </View>
           <Ionicons
             name={isMonthView ? 'chevron-up' : 'chevron-down'}
             size={20}
@@ -110,10 +118,12 @@ export function CalendarHeader({
 const styles = StyleSheet.create({
   container: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, backgroundColor: IOS.background },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  titleButton: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  titleButton: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6 },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  title: { fontSize: 28, fontWeight: '800', color: IOS.label, letterSpacing: -0.5 },
-  chevron: { marginLeft: 4, marginTop: 2 },
+  title: { fontSize: 26, fontWeight: '800', color: IOS.label, letterSpacing: -0.5, flexShrink: 1 },
+  titleBox: { flexShrink: 1 },
+  titleYear: { fontSize: 13, fontWeight: '700', color: IOS.red, marginBottom: -2 },
+  chevron: { marginTop: 16 },
   todayButton: {
     paddingHorizontal: 12,
     paddingVertical: 6,

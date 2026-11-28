@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
+import { ViaLogo } from '../../components/ViaLogo';
+import { IOS } from '../../lib/colors';
 import { supabase } from '../../lib/supabase';
 
 type Mode = 'signIn' | 'signUp';
@@ -76,11 +77,7 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
         <View style={styles.hero}>
-          {/* 두 사람을 뜻하는 겹친 원 로고 (홈 배너 아바타와 같은 모티프) */}
-          <View style={styles.logo}>
-            <View style={[styles.logoCircle, { backgroundColor: DEFAULT_MY_COLOR }]} />
-            <View style={[styles.logoCircle, styles.logoOverlap, { backgroundColor: DEFAULT_PARTNER_COLOR }]} />
-          </View>
+          <ViaLogo size={88} />
           <Text style={styles.title}>via</Text>
           <Text style={styles.subtitle}>Your days together, at a glance</Text>
         </View>
@@ -166,9 +163,6 @@ const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: IOS.background },
   container: { flex: 1, paddingHorizontal: 24, justifyContent: 'center' },
   hero: { alignItems: 'center', marginBottom: 40 },
-  logo: { flexDirection: 'row' },
-  logoCircle: { width: 44, height: 44, borderRadius: 22, borderWidth: 3, borderColor: IOS.background },
-  logoOverlap: { marginLeft: -14 },
   title: { fontSize: 34, fontWeight: '800', color: IOS.label, marginTop: 8, letterSpacing: -0.5 },
   subtitle: { fontSize: 15, color: IOS.secondaryLabel, marginTop: 6 },
   form: { gap: 12 },
