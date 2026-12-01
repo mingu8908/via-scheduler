@@ -209,37 +209,43 @@ export default function CalendarScreen() {
         onPressBanner={partner ? () => router.navigate('/settings') : handleCopyInviteCode}
       />
 
+      {/* 월간 보기: 달력이 화면 전체를 씀 (날짜를 누르면 주간 + 타임라인으로 돌아감) */}
       {isMonthView ? (
-        <MonthGrid
-          selectedDate={selectedDate}
-          onSelectDate={selectFromMonth}
-          onChangeMonth={selectDate}
-          events={events}
-          paletteOf={paletteOf}
-        />
+        <>
+          {error && <Text style={styles.error}>Could not load events: {error}</Text>}
+          <MonthGrid
+            selectedDate={selectedDate}
+            onSelectDate={selectFromMonth}
+            onChangeMonth={selectDate}
+            events={events}
+            paletteOf={paletteOf}
+          />
+        </>
       ) : (
-        <WeekStrip selectedDate={selectedDate} onSelectDate={selectDate} dotColorsByKey={dotColorsByKey} />
+        <>
+          <WeekStrip selectedDate={selectedDate} onSelectDate={selectDate} dotColorsByKey={dotColorsByKey} />
+
+          <View style={styles.dayBar}>
+            <Text style={styles.dayBarText}>{formatMonthDayWeekday(selectedDate)}</Text>
+            {loading ? (
+              <ActivityIndicator size="small" />
+            ) : (
+              <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? 'No events' : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}</Text>
+            )}
+          </View>
+          {error && <Text style={styles.error}>Could not load events: {error}</Text>}
+
+          <DayTimeline
+            date={selectedDate}
+            events={dayEvents}
+            viewerId={userId}
+            me={me}
+            partner={partner}
+            onPressEvent={handlePressEvent}
+            onPressEmptySlot={(start) => openAddModal(start)}
+          />
+        </>
       )}
-
-      <View style={styles.dayBar}>
-        <Text style={styles.dayBarText}>{formatMonthDayWeekday(selectedDate)}</Text>
-        {loading ? (
-          <ActivityIndicator size="small" />
-        ) : (
-          <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? 'No events' : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}</Text>
-        )}
-      </View>
-      {error && <Text style={styles.error}>Could not load events: {error}</Text>}
-
-      <DayTimeline
-        date={selectedDate}
-        events={dayEvents}
-        viewerId={userId}
-        me={me}
-        partner={partner}
-        onPressEvent={handlePressEvent}
-        onPressEmptySlot={(start) => openAddModal(start)}
-      />
 
       <Pressable
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}

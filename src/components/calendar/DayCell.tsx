@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { memo, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOS } from '../../lib/colors';
@@ -12,11 +12,13 @@ interface Props {
   weekdayLabel?: string;
   /** 월간 달력: 날짜와 점 사이에 여러 날 일정 막대가 들어갈 높이 */
   barSpace?: number;
+  /** 월간 달력: 점 대신 칸 아래에 보여 줄 내용 (일정 제목 목록) */
+  footer?: ReactNode;
   onPress: (date: Date) => void;
 }
 
 /** 주간 스트립 / 월간 달력 공용 날짜 셀 */
-function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel, barSpace = 0, onPress }: Props) {
+function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel, barSpace = 0, footer, onPress }: Props) {
   const day = date.getDay();
   const weekendColor = day === 0 ? IOS.red : day === 6 ? IOS.blue : IOS.label;
 
@@ -44,11 +46,15 @@ function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel,
         </Text>
       </View>
       {barSpace > 0 && <View style={{ height: barSpace }} />}
-      <View style={styles.dots}>
-        {(dotColors ?? []).slice(0, 3).map((c, i) => (
-          <View key={`${c}-${i}`} style={[styles.dot, { backgroundColor: c }, dimmed && styles.dimmed]} />
-        ))}
-      </View>
+      {footer !== undefined ? (
+        <View style={[styles.footer, dimmed && styles.dimmedFooter]}>{footer}</View>
+      ) : (
+        <View style={styles.dots}>
+          {(dotColors ?? []).slice(0, 3).map((c, i) => (
+            <View key={`${c}-${i}`} style={[styles.dot, { backgroundColor: c }, dimmed && styles.dimmed]} />
+          ))}
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -67,4 +73,6 @@ const styles = StyleSheet.create({
   selectedText: { color: '#fff', fontWeight: '700' },
   dots: { flexDirection: 'row', gap: 2, height: 6, marginTop: 2 },
   dot: { width: 5, height: 5, borderRadius: 2.5 },
+  footer: { alignSelf: 'stretch', paddingHorizontal: 2, paddingBottom: 2 },
+  dimmedFooter: { opacity: 0.4 },
 });

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { IOS, type EventPalette } from '../../lib/colors';
 import { addMonths, formatYearMonth, getMonthGrid, isSameDay, isSameMonth, toDateKey, WEEKDAY_LABELS } from '../../lib/dates';
@@ -13,7 +13,8 @@ const CELL_TOP = 2 + 34; // DayCell 위쪽 여백 + 날짜 동그라미
 const BAR_GAP_TOP = 3;
 const BAR_HEIGHT = 15;
 const BAR_ROW = BAR_HEIGHT + 2;
-const MAX_DOTS = 3;
+/** 한 칸에 보여 줄 줄 수 (막대 줄 + 시간 일정 줄, 최소 1줄). 넘치면 아래에 '+N' */
+const MAX_ROWS_PER_CELL = 3;
 
 interface Props {
   selectedDate: Date;
@@ -28,7 +29,8 @@ interface Props {
 /**
  * 월간 달력 (6주 × 7일)
  * - 종일/여러 날 일정: 날짜 아래 이어지는 막대 (주당 최대 2줄)
- * - 시간 일정 + 줄이 모자라 숨겨진 막대: 점 (최대 3개)
+ * - 시간 일정: 칸 안에 짧은 제목 (넘치면 '+N')
+ * 월간 보기일 때는 화면 전체를 쓰고, 길면 스크롤
  */
 export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, paletteOf }: Props) {
   const days = getMonthGrid(selectedDate);
@@ -40,27 +42,24 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, p
       Array.from({ length: 6 }, (_, w) => {
         const weekDays = days.slice(w * 7, w * 7 + 7);
         const bars = layoutWeekBars(events, weekDays[0]);
-        const dots = weekDays.map((d, col) => {
-          const colors: string[] = [];
-          const candidates = [...eventsOnDay(events, d).filter((e) => !isSpanningEvent(e)), ...bars.hiddenByCol[col]];
-          for (const ev of candidates) {
-            const c = paletteOf(ev).barColors[0];
-            if (!colors.includes(c)) colors.push(c);
-            if (colors.length >= MAX_DOTS) break;
-          }
-          return colors;
+        const itemLimit = Math.max(1, MAX_ROWS_PER_CELL - bars.laneCount);
+        const cells = weekDays.map((d, col) => {
+          const items = [...eventsOnDay(events, d).filter((e) => !isSpanningEvent(e)), ...bars.hiddenByCol[col]];
+          // 넘치는 일정은 마지막에 '+N' 한 줄로
+          const visible = items.slice(0, itemLimit);
+          return { visible, more: items.length - visible.length };
         });
-        return { days: weekDays, bars, dots };
+        return { days: weekDays, bars, cells };
       })
         // 다음 달 날짜로만 채워진 마지막 줄은 숨김 (5주인 달은 5줄)
         .filter((week) => week.days.some((d) => isSameMonth(d, selectedDate))),
     // days 는 monthKey 로 결정됨
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [monthKey, events, paletteOf],
+    [monthKey, events],
   );
 
   return (
-    <View style={styles.container}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.container}>
       <View style={styles.navRow}>
         <Pressable onPress={() => onChangeMonth(addMonths(selectedDate, -1))} hitSlop={10}>
           <Ionicons name="chevron-back" size={22} color={IOS.red} />
@@ -90,8 +89,15 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, p
                 selected={isSameDay(d, selectedDate)}
                 isToday={isSameDay(d, today)}
                 dimmed={!isSameMonth(d, selectedDate)}
-                dotColors={week.dots[col]}
                 barSpace={barSpace}
+                footer={
+                  <>
+                    {week.cells[col].visible.map((ev) => (
+                      <EventLine key={ev.id} event={ev} palette={paletteOf(ev)} />
+                    ))}
+                    {week.cells[col].more > 0 && <Text style={styles.more}>+{week.cells[col].more}</Text>}
+                  </>
+                }
                 onPress={onSelectDate}
               />
             ))}
@@ -101,6 +107,22 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, p
           </View>
         );
       })}
+    </ScrollView>
+  );
+}
+
+/** 칸 안의 시간 일정 한 줄: 색 띠 + 제목 */
+function EventLine({ event, palette }: { event: CalendarEvent; palette: EventPalette }) {
+  return (
+    <View style={[styles.line, { backgroundColor: palette.background }]} pointerEvents="none">
+      <View style={styles.barStripe}>
+        {palette.barColors.map((c, i) => (
+          <View key={`${c}-${i}`} style={[styles.barStripePart, { backgroundColor: c }]} />
+        ))}
+      </View>
+      <Text style={[styles.lineText, { color: palette.text }]} numberOfLines={1}>
+        {event.title}
+      </Text>
     </View>
   );
 }
@@ -145,13 +167,8 @@ function EventBar({ segment, palette }: { segment: WeekBarSegment; palette: Even
 }
 
 const styles = StyleSheet.create({
-  container: {
-    paddingHorizontal: 8,
-    paddingBottom: 8,
-    backgroundColor: IOS.background,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: IOS.separator,
-  },
+  scroll: { flex: 1, backgroundColor: IOS.background },
+  container: { paddingHorizontal: 8, paddingBottom: 96 },
   navRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -162,7 +179,15 @@ const styles = StyleSheet.create({
   navTitle: { fontSize: 15, fontWeight: '600', color: IOS.secondaryLabel },
   weekdayRow: { flexDirection: 'row', marginBottom: 4 },
   weekday: { flex: 1, textAlign: 'center', fontSize: 11, fontWeight: '500', color: IOS.secondaryLabel },
-  weekRow: { flexDirection: 'row' },
+  weekRow: {
+    flexDirection: 'row',
+    minHeight: 84,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: IOS.separator,
+  },
+  line: { flexDirection: 'row', alignItems: 'center', height: BAR_HEIGHT, borderRadius: 3, overflow: 'hidden', marginTop: 2 },
+  lineText: { flex: 1, fontSize: 10, fontWeight: '600', paddingHorizontal: 2 },
+  more: { fontSize: 10, fontWeight: '600', color: IOS.secondaryLabel, marginTop: 2, paddingLeft: 2 },
   bar: { position: 'absolute', height: BAR_HEIGHT },
   barInner: { flex: 1, flexDirection: 'row', alignItems: 'center', borderRadius: 4, overflow: 'hidden' },
   flatLeft: { borderTopLeftRadius: 0, borderBottomLeftRadius: 0 },
