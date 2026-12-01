@@ -10,11 +10,13 @@ interface Props {
   dimmed?: boolean;
   dotColors?: string[];
   weekdayLabel?: string;
+  /** 월간 달력: 날짜와 점 사이에 여러 날 일정 막대가 들어갈 높이 */
+  barSpace?: number;
   onPress: (date: Date) => void;
 }
 
 /** 주간 스트립 / 월간 달력 공용 날짜 셀 */
-function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel, onPress }: Props) {
+function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel, barSpace = 0, onPress }: Props) {
   const day = date.getDay();
   const weekendColor = day === 0 ? IOS.red : day === 6 ? IOS.blue : IOS.label;
 
@@ -41,6 +43,7 @@ function DayCellBase({ date, selected, isToday, dimmed, dotColors, weekdayLabel,
           {date.getDate()}
         </Text>
       </View>
+      {barSpace > 0 && <View style={{ height: barSpace }} />}
       <View style={styles.dots}>
         {(dotColors ?? []).slice(0, 3).map((c, i) => (
           <View key={`${c}-${i}`} style={[styles.dot, { backgroundColor: c }, dimmed && styles.dimmed]} />

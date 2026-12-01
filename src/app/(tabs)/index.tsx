@@ -87,6 +87,11 @@ export default function CalendarScreen() {
 
   const dayEvents = useMemo(() => eventsOnDay(events, selectedDate), [events, selectedDate]);
 
+  const paletteOf = useCallback(
+    (ev: CalendarEvent) => getEventPalette(ev, userId, me, partner),
+    [userId, me, partner],
+  );
+
   const selectDate = useCallback((d: Date) => setSelectedDate(startOfDay(d)), []);
 
   const toggleMonthView = () => {
@@ -201,7 +206,8 @@ export default function CalendarScreen() {
           selectedDate={selectedDate}
           onSelectDate={selectFromMonth}
           onChangeMonth={selectDate}
-          dotColorsByKey={dotColorsByKey}
+          events={events}
+          paletteOf={paletteOf}
         />
       ) : (
         <WeekStrip selectedDate={selectedDate} onSelectDate={selectDate} dotColorsByKey={dotColorsByKey} />

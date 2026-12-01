@@ -12,6 +12,7 @@ import {
 import { getEventPalette, IOS } from '../../lib/colors';
 import { formatHourLabel, formatTime, isSameDay, minutesSinceStartOfDay, startOfDay } from '../../lib/dates';
 import { getAllDayEvents, layoutDayEvents, type PositionedEvent } from '../../lib/layoutEvents';
+import { multiDayPosition } from '../../lib/monthLayout';
 import type { CalendarEvent, Profile } from '../../types/database';
 
 export const HOUR_HEIGHT = 60; // 1시간 = 60px → 1분 = 1px
@@ -20,6 +21,7 @@ const TOP_PADDING = 10; // 00시 라벨이 잘리지 않도록
 const BLOCK_GAP = 2;
 const MIN_BLOCK_HEIGHT = 20;
 const TOTAL_HEIGHT = HOUR_HEIGHT * 24;
+const MAX_ALL_DAY_COLLAPSED = 2; // 종일 일정이 많으면 2개만 보이고 나머지는 접기
 
 interface Props {
   date: Date;
@@ -43,7 +45,22 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
   const isToday = isSameDay(dayStart, now);
 
   const positioned = useMemo(() => layoutDayEvents(events, dayStart), [events, dayStart]);
-  const allDayEvents = useMemo(() => getAllDayEvents(events, dayStart), [events, dayStart]);
+  // 여러 날 일정(긴 것)을 위에, 나머지는 시작 순
+  const allDayEvents = useMemo(
+    () =>
+      getAllDayEvents(events, dayStart).sort(
+        (a, b) =>
+          new Date(b.end_time).getTime() -
+            new Date(b.start_time).getTime() -
+            (new Date(a.end_time).getTime() - new Date(a.start_time).getTime()) ||
+          a.start_time.localeCompare(b.start_time),
+      ),
+    [events, dayStart],
+  );
+  const [allDayExpanded, setAllDayExpanded] = useState(false);
+  const allDayOverflow = allDayEvents.length - MAX_ALL_DAY_COLLAPSED;
+  const visibleAllDay =
+    allDayExpanded || allDayOverflow <= 1 ? allDayEvents : allDayEvents.slice(0, MAX_ALL_DAY_COLLAPSED);
 
   // 현재 시각 표시줄: 30초마다 갱신
   useEffect(() => {
@@ -92,8 +109,9 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
         <View style={styles.allDayRow}>
           <Text style={styles.allDayLabel}>all-day</Text>
           <View style={styles.allDayList}>
-            {allDayEvents.map((ev) => {
+            {visibleAllDay.map((ev) => {
               const palette = getEventPalette(ev, viewerId, me, partner);
+              const span = multiDayPosition(ev, dayStart);
               return (
                 <Pressable
                   key={ev.id}
@@ -104,9 +122,21 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
                   <Text style={[styles.allDayText, { color: palette.text }]} numberOfLines={1}>
                     {ev.title}
                   </Text>
+                  {span && (
+                    <Text style={[styles.allDaySpan, { color: palette.text }]}>
+                      Day {span.day} of {span.total}
+                    </Text>
+                  )}
                 </Pressable>
               );
             })}
+            {allDayOverflow > 1 && (
+              <Pressable onPress={() => setAllDayExpanded((v) => !v)} hitSlop={6} style={styles.allDayMore}>
+                <Text style={styles.allDayMoreText}>
+                  {allDayExpanded ? 'Show less' : `${allDayOverflow} more`}
+                </Text>
+              </Pressable>
+            )}
           </View>
         </View>
       )}
@@ -256,6 +286,9 @@ const styles = StyleSheet.create({
   allDayList: { flex: 1, gap: 3 },
   allDayChip: { flexDirection: 'row', borderRadius: 5, overflow: 'hidden', height: 24, alignItems: 'center' },
   allDayText: { fontSize: 13, fontWeight: '600', marginLeft: 6, flex: 1 },
+  allDaySpan: { fontSize: 11, opacity: 0.75, marginHorizontal: 6, fontVariant: ['tabular-nums'] },
+  allDayMore: { alignSelf: 'flex-start', paddingVertical: 2 },
+  allDayMoreText: { fontSize: 12, fontWeight: '600', color: IOS.red },
 
   hourRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'center', height: 14, marginTop: -7 },
   hourLabel: {
@@ -291,7 +324,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   blockPressed: { opacity: 0.6 },
-  bar: { width: 4, flexDirection: 'column' },
+  bar: { width: 4, flexDirection: 'column', alignSelf: 'stretch' },
   barPart: { flex: 1 },
   blockBody: { flex: 1, paddingHorizontal: 5, paddingVertical: 2 },
   blockTitle: { fontSize: 13, fontWeight: '700' },
