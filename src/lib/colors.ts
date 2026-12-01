@@ -1,4 +1,4 @@
-import type { CalendarEvent, Profile } from '../types/database';
+import type { CalendarEvent, Member, Profile, SpaceKind } from '../types/database';
 
 /** 온보딩에서 고를 수 있는 색상 (iOS 시스템 컬러 계열) */
 export const PROFILE_COLORS = [
@@ -81,12 +81,34 @@ export interface EventPalette {
   text: string;
 }
 
-export function getEventPalette(
-  event: CalendarEvent,
-  viewerId: string,
-  me: Profile | null,
-  partner: Profile | null,
-): EventPalette {
+/** 색상을 정하는 데 필요한 캘린더 정보 */
+export interface PaletteContext {
+  kind: SpaceKind;
+  me: Profile | null;
+  partner: Profile | null;
+  /** 그룹 캘린더 멤버 (들어온 순) */
+  members: Member[];
+}
+
+/** 그룹 일정에 참여하는 멤버들 (participant_ids 가 비어 있으면 모두) */
+export function participantsOf(event: CalendarEvent, members: Member[]): Member[] {
+  const ids = event.participant_ids;
+  if (!ids || ids.length === 0) return members;
+  return members.filter((m) => ids.includes(m.id));
+}
+
+/** 그룹 일정에 이 사람이 포함되는지 (participant_ids 가 비어 있으면 모두) */
+export function includesUser(event: CalendarEvent, userId: string): boolean {
+  const ids = event.participant_ids;
+  return !ids || ids.length === 0 || ids.includes(userId);
+}
+
+/** 그룹 일정 줄무늬는 최대 4색 */
+const MAX_STRIPES = 4;
+
+export function getEventPalette(event: CalendarEvent, viewerId: string, ctx: PaletteContext): EventPalette {
+  if (ctx.kind === 'group') return groupPalette(event, viewerId, ctx.members);
+  const { me, partner } = ctx;
   const owner = resolveViewerOwner(event, viewerId);
   const myColor = me?.color_hex || DEFAULT_MY_COLOR;
   const partnerColor = partner?.color_hex || event.color_hex || DEFAULT_PARTNER_COLOR;
@@ -106,6 +128,23 @@ export function getEventPalette(
     background: withAlpha(base, 0.18),
     text: darken(base),
   };
+}
+
+function groupPalette(event: CalendarEvent, viewerId: string, members: Member[]): EventPalette {
+  const people = participantsOf(event, members);
+  const colors = people.map((m) => m.color_hex).slice(0, MAX_STRIPES);
+  const mine = includesUser(event, viewerId);
+  const owner: ViewerOwner = !mine ? 'partner' : people.length === 1 ? 'mine' : 'both';
+  if (colors.length === 0) colors.push(event.color_hex || BOTH_COLOR);
+  // 한 사람이면 그 사람 색, 여러 명이면 공통 보라색 바탕 + 줄무늬
+  const base = colors.length === 1 ? colors[0] : BOTH_COLOR;
+  return { owner, barColors: colors, background: withAlpha(base, 0.18), text: darken(base) };
+}
+
+/** 그룹 일정 저장 시 color_hex 참고값: 한 사람이면 그 사람 색, 여러 명이면 공통색 */
+export function colorForGroupEvent(participantIds: string[] | null, members: Member[]): string {
+  if (!participantIds || participantIds.length !== 1) return BOTH_COLOR;
+  return members.find((m) => m.id === participantIds[0])?.color_hex ?? BOTH_COLOR;
 }
 
 /** 저장 시 color_hex 컬럼에 넣을 값 (다른 클라이언트/위젯용 참고값) */

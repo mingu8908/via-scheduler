@@ -20,7 +20,7 @@ import { addDays, addMonths, startOfDay } from '../../lib/dates';
 import type { MessageKey } from '../../lib/i18n';
 import { RECURRENCE_OPTIONS } from '../../lib/recurrence';
 import { useI18n } from '../../providers/LanguageProvider';
-import type { OwnerType, Profile, Recurrence } from '../../types/database';
+import type { Member, OwnerType, Profile, Recurrence, SpaceKind } from '../../types/database';
 
 export interface EventFormValues {
   title: string;
@@ -34,6 +34,8 @@ export interface EventFormValues {
   recurrence: Recurrence | null;
   /** 반복 마지막 날 (포함). null 이면 끝없음 */
   recurrenceUntil: Date | null;
+  /** 그룹 캘린더: 참여자. null 이면 모두 (커플 캘린더는 ownerType 사용) */
+  participantIds: string[] | null;
 }
 
 interface Props {
@@ -41,8 +43,12 @@ interface Props {
   initialStart: Date;
   /** 수정 모드: 기존 값으로 채워서 열기 (ownerType 은 보는 사람 기준 'me'/'partner'/'both') */
   initialValues?: EventFormValues | null;
+  /** 커플이면 나/상대/함께, 그룹이면 멤버 여러 명 선택 */
+  kind: SpaceKind;
   me: Profile | null;
   partner: Profile | null;
+  /** 그룹 캘린더 멤버 (들어온 순) */
+  members: Member[];
   onClose: () => void;
   onSubmit: (values: EventFormValues) => Promise<void>;
 }
@@ -57,7 +63,7 @@ const REMIND_OPTIONS: { labelKey: MessageKey; value: number | null }[] = [
 
 const HOUR_MS = 60 * 60 * 1000;
 
-export function AddEventModal({ visible, initialStart, initialValues, me, partner, onClose, onSubmit }: Props) {
+export function AddEventModal({ visible, initialStart, initialValues, kind, me, partner, members, onClose, onSubmit }: Props) {
   const { t, lang } = useI18n();
   const pickerLocale = lang === 'ko' ? 'ko-KR' : 'en-US';
   const isEdit = !!initialValues;
@@ -71,6 +77,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
   const [remind, setRemind] = useState<number | null>(10);
   const [recurrence, setRecurrence] = useState<Recurrence | null>(null);
   const [until, setUntil] = useState<Date | null>(null);
+  const [participants, setParticipants] = useState<string[] | null>(null);
   const [saving, setSaving] = useState(false);
 
   // 모달이 열릴 때마다 폼 초기화 (수정 모드면 기존 값으로)
@@ -88,6 +95,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       setRemind(initialValues.remindMinutesBefore);
       setRecurrence(initialValues.recurrence);
       setUntil(initialValues.recurrenceUntil);
+      setParticipants(initialValues.participantIds);
     } else {
       setTitle('');
       setLocation('');
@@ -99,9 +107,27 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       setRemind(10);
       setRecurrence(null);
       setUntil(null);
+      // 그룹 새 일정은 '나' 로 시작
+      setParticipants(me ? [me.id] : null);
     }
     setSaving(false);
+    // me 는 열릴 때의 값만 사용
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, initialStart, initialValues]);
+
+  /** 그룹: 멤버 선택 토글. 마지막 한 명은 끌 수 없음 */
+  const toggleParticipant = (id: string) => {
+    setParticipants((prev) => {
+      const current = prev ?? [];
+      if (current.includes(id)) {
+        const next = current.filter((x) => x !== id);
+        return next.length > 0 ? next : current;
+      }
+      // 멤버 순서대로 유지
+      const next = [...current, id];
+      return members.map((m) => m.id).filter((x) => next.includes(x));
+    });
+  };
 
   const myName = me?.nickname || t('me');
   const partnerName = partner?.nickname || t('partner');
@@ -157,6 +183,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
         remindMinutesBefore: remind,
         recurrence,
         recurrenceUntil: recurrence && until ? startOfDay(until) : null,
+        participantIds: kind === 'group' ? participants : null,
       });
       onClose();
     } catch (e) {
@@ -283,36 +310,79 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
               </View>
             )}
 
-            {/* 누구의 일정? */}
-            <Text style={styles.groupHeader}>{t('whoseEvent')}</Text>
-            <View style={styles.ownerRow}>
-              {ownerOptions.map((opt) => {
-                const selected = ownerType === opt.value;
-                return (
+            {/* 누구의 일정? (그룹: 여러 명 선택) */}
+            {kind === 'group' ? (
+              <>
+                <Text style={styles.groupHeader}>{t('whoIsItFor')}</Text>
+                <View style={styles.chipWrap}>
+                  {members.map((m) => {
+                    const selected = !!participants?.includes(m.id);
+                    return (
+                      <Pressable
+                        key={m.id}
+                        onPress={() => toggleParticipant(m.id)}
+                        style={[
+                          styles.memberChip,
+                          { borderColor: selected ? m.color_hex : 'transparent' },
+                          selected && { backgroundColor: `${m.color_hex}22` },
+                        ]}
+                      >
+                        <View style={[styles.ownerDot, { backgroundColor: m.color_hex }]} />
+                        <Text
+                          style={[styles.ownerLabel, selected && { color: m.color_hex, fontWeight: '700' }]}
+                          numberOfLines={1}
+                        >
+                          {m.nickname || '?'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
                   <Pressable
-                    key={opt.value}
-                    onPress={() => setOwnerType(opt.value)}
+                    onPress={() => setParticipants(null)}
                     style={[
-                      styles.ownerChip,
-                      { borderColor: selected ? opt.color : 'transparent' },
-                      selected && { backgroundColor: `${opt.color}22` },
+                      styles.memberChip,
+                      { borderColor: participants === null ? IOS.label : 'transparent' },
                     ]}
                   >
-                    {opt.value === 'both' ? (
-                      <View style={styles.bothDots}>
-                        <View style={[styles.ownerDot, { backgroundColor: ownerOptions[0].color }]} />
-                        <View style={[styles.ownerDot, styles.overlapDot, { backgroundColor: ownerOptions[1].color }]} />
-                      </View>
-                    ) : (
-                      <View style={[styles.ownerDot, { backgroundColor: opt.color }]} />
-                    )}
-                    <Text style={[styles.ownerLabel, selected && { color: opt.color, fontWeight: '700' }]} numberOfLines={1}>
-                      {opt.label}
+                    <Text style={[styles.ownerLabel, participants === null && styles.everyoneActive]}>
+                      {t('everyone')}
                     </Text>
                   </Pressable>
-                );
-              })}
-            </View>
+                </View>
+              </>
+            ) : (
+              <>
+                <Text style={styles.groupHeader}>{t('whoseEvent')}</Text>
+                <View style={styles.ownerRow}>
+                  {ownerOptions.map((opt) => {
+                    const selected = ownerType === opt.value;
+                    return (
+                      <Pressable
+                        key={opt.value}
+                        onPress={() => setOwnerType(opt.value)}
+                        style={[
+                          styles.ownerChip,
+                          { borderColor: selected ? opt.color : 'transparent' },
+                          selected && { backgroundColor: `${opt.color}22` },
+                        ]}
+                      >
+                        {opt.value === 'both' ? (
+                          <View style={styles.bothDots}>
+                            <View style={[styles.ownerDot, { backgroundColor: ownerOptions[0].color }]} />
+                            <View style={[styles.ownerDot, styles.overlapDot, { backgroundColor: ownerOptions[1].color }]} />
+                          </View>
+                        ) : (
+                          <View style={[styles.ownerDot, { backgroundColor: opt.color }]} />
+                        )}
+                        <Text style={[styles.ownerLabel, selected && { color: opt.color, fontWeight: '700' }]} numberOfLines={1}>
+                          {opt.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
 
             {/* 알림 */}
             <Text style={styles.groupHeader}>{t('alertHeader')}</Text>
@@ -383,6 +453,18 @@ const styles = StyleSheet.create({
   },
   rowLabel: { fontSize: 17, color: IOS.label },
   ownerRow: { flexDirection: 'row', gap: 8 },
+  chipWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  memberChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 2,
+    backgroundColor: IOS.background,
+    paddingHorizontal: 12,
+  },
+  everyoneActive: { fontWeight: '700' },
   ownerChip: {
     flex: 1,
     flexDirection: 'row',

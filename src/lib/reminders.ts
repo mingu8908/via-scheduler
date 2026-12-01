@@ -2,7 +2,7 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import type { CalendarEvent } from '../types/database';
-import { resolveViewerOwner } from './colors';
+import { includesUser, resolveViewerOwner } from './colors';
 import { formatMonthDayWeekday, formatTime } from './dates';
 import { t } from './i18n';
 import { fetchSpaceEvents } from './eventQueries';
@@ -66,8 +66,13 @@ function reminderBody(event: CalendarEvent): string {
   return event.location ? `${when} · ${event.location}` : when;
 }
 
-/** 내 일정 + 함께하는 일정만 내 폰에서 알림 (상대 개인 일정은 제외) */
+/**
+ * 내 폰에서 알림을 받을 일정인지
+ * - 그룹 캘린더: 참여자로 내가 포함된 일정 (참여자를 따로 안 고르면 모두)
+ * - 커플 캘린더: 내 일정 + 함께하는 일정 (상대 개인 일정은 제외)
+ */
 function isMineOrTogether(event: CalendarEvent, viewerId: string): boolean {
+  if (event.participant_ids && event.participant_ids.length > 0) return includesUser(event, viewerId);
   return resolveViewerOwner(event, viewerId) !== 'partner';
 }
 
@@ -80,19 +85,19 @@ async function ensureAndroidChannel() {
 }
 
 let syncing: Promise<void> | null = null;
-let pendingArgs: [string, string] | null = null;
+let pendingArgs: [string[], string] | null = null;
 
 /**
- * 서버에서 앞으로 30일 일정을 다시 읽어 이 폰의 예약 알림을 전부 새로 맞춥니다.
- * (상대가 일정을 추가/수정/삭제해도 이 함수를 다시 부르면 반영됨)
+ * 서버에서 내 모든 캘린더의 앞으로 30일 일정을 다시 읽어 이 폰의 예약 알림을 전부 새로 맞춥니다.
+ * (다른 멤버가 일정을 추가/수정/삭제해도 이 함수를 다시 부르면 반영됨)
  */
-export function syncReminders(spaceId: string, viewerId: string): Promise<void> {
+export function syncReminders(spaceIds: string[], viewerId: string): Promise<void> {
   if (syncing) {
     // 진행 중이면 끝난 뒤 한 번만 더 실행
-    pendingArgs = [spaceId, viewerId];
+    pendingArgs = [spaceIds, viewerId];
     return syncing;
   }
-  syncing = doSync(spaceId, viewerId).finally(() => {
+  syncing = doSync(spaceIds, viewerId).finally(() => {
     syncing = null;
     if (pendingArgs) {
       const [s, v] = pendingArgs;
@@ -103,16 +108,19 @@ export function syncReminders(spaceId: string, viewerId: string): Promise<void> 
   return syncing;
 }
 
-async function doSync(spaceId: string, viewerId: string) {
+async function doSync(spaceIds: string[], viewerId: string) {
   if ((await getReminderPermission()) !== 'granted') return;
 
   const now = new Date();
   const until = new Date(now.getTime() + LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
-  const { data, error } = await fetchSpaceEvents(spaceId, now, until);
-  if (error) {
-    console.warn('[reminders] failed to load events:', error);
+  const results = await Promise.all(spaceIds.map((id) => fetchSpaceEvents(id, now, until)));
+  const failed = results.find((r) => r.error);
+  if (failed) {
+    // 일부만 읽힌 상태로 다시 예약하면 알림이 사라질 수 있으므로 이번에는 건너뜀
+    console.warn('[reminders] failed to load events:', failed.error);
     return;
   }
+  const data = results.flatMap((r) => r.data);
 
   // 반복 일정은 회차별로 펼쳐서 각각 알림 예약
   const upcoming = expandEvents(data, now, until)

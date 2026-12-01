@@ -4,7 +4,7 @@ import { DAY_MS } from './dates';
 import { supabase } from './supabase';
 
 export const EVENT_COLUMNS =
-  'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before, recurrence, recurrence_until, excluded_dates';
+  'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before, recurrence, recurrence_until, excluded_dates, participant_ids';
 
 /**
  * [from, to) 에 걸칠 수 있는 원본 일정들 (반복 일정은 펼치기 전 원본 그대로).

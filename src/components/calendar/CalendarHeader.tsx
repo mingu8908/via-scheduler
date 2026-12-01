@@ -2,58 +2,95 @@ import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { IOS, withAlpha } from '../../lib/colors';
-import { ViaLogo } from '../ViaLogo';
+import type { SpaceInfo } from '../../hooks/useSpaces';
+import { IOS } from '../../lib/colors';
 import { formatLongDate, getDdayCount, monthName } from '../../lib/dates';
-import { useI18n } from '../../providers/LanguageProvider';
 import { deviceTimeZone, formatTimeInZone, hasTimeDifference, weekdayInZone } from '../../lib/timeZones';
+import { useI18n } from '../../providers/LanguageProvider';
+import type { Member } from '../../types/database';
+import { MemberAvatars } from '../spaces/MemberAvatars';
 
 interface Props {
   selectedDate: Date;
+  info: SpaceInfo;
+  viewerId: string;
+  /** D-day 기준 날짜 (D-day 를 끈 캘린더는 null) */
   anniversary: Date | null;
-  myName: string;
-  myColor: string;
-  partnerName: string | null;
-  partnerColor: string;
-  /** 상대 프로필의 시간대 (다르면 배너에 상대 현재 시각 표시) */
-  partnerTimeZone: string | null;
   isMonthView: boolean;
   onToggleMonthView: () => void;
   onPressToday: () => void;
-  /** 오른쪽 위 프로필 버튼 (초대 코드 / 설정 / 로그아웃 메뉴) */
+  /** 캘린더 목록으로 */
+  onPressBack: () => void;
+  /** 오른쪽 위 ⋯ (캘린더 설정 / 초대 코드) */
   onPressMenu: () => void;
-  /** 디데이 배너 탭 (초대 코드 보기) */
+  /** 배너 탭 (캘린더 설정, 상대를 기다리는 중이면 초대 코드 복사) */
   onPressBanner: () => void;
 }
 
-function initialOf(name: string): string {
-  const trimmed = name.trim();
-  return trimmed ? Array.from(trimmed)[0].toUpperCase() : '?';
+export function formatDday(dday: number): string {
+  return dday > 0 ? `D+${dday}` : `D${dday - 1}`;
 }
 
 export function CalendarHeader({
   selectedDate,
+  info,
+  viewerId,
   anniversary,
-  myName,
-  myColor,
-  partnerName,
-  partnerColor,
-  partnerTimeZone,
   isMonthView,
   onToggleMonthView,
   onPressToday,
+  onPressBack,
   onPressMenu,
   onPressBanner,
 }: Props) {
   const { t } = useI18n();
+  const { space, members, me, partner } = info;
+  const isCouple = space.kind === 'couple';
   const dday = anniversary ? getDdayCount(anniversary) : null;
-  const partnerClock = usePartnerClock(partnerName ? partnerTimeZone : null);
+  const clock = useMemberClock(members, viewerId);
+
+  // 배너 제목/부제
+  const myName = me?.nickname || t('me');
+  const title = space.name?.trim()
+    ? space.name.trim()
+    : isCouple
+      ? partner
+        ? `${myName} & ${partner.nickname || t('partner')}`
+        : t('waitingPartner')
+      : t('calendar');
+  const sub = isCouple
+    ? !partner
+      ? t('tapToShareInvite')
+      : anniversary
+        ? t('since', { date: formatLongDate(anniversary) })
+        : space.name?.trim()
+          ? `${myName} & ${partner.nickname || t('partner')}`
+          : null
+    : t('membersCount', { n: members.length });
+
+  // 아바타: 나를 먼저
+  const ordered = me ? [me, ...members.filter((m) => m.id !== me.id)] : members;
+  const people = ordered.map((m) => ({ id: m.id, name: m.nickname || '?', color: m.color_hex }));
 
   return (
     <View style={styles.container}>
+      <View style={styles.navRow}>
+        <Pressable onPress={onPressBack} hitSlop={12} style={({ pressed }) => [styles.back, pressed && styles.pressed]}>
+          <Ionicons name="chevron-back" size={24} color={IOS.red} />
+          <Text style={styles.backText}>{t('calendars')}</Text>
+        </Pressable>
+        <Pressable
+          onPress={onPressMenu}
+          hitSlop={10}
+          style={({ pressed }) => pressed && styles.pressed}
+          accessibilityLabel={t('menu')}
+        >
+          <Ionicons name="ellipsis-horizontal-circle" size={28} color={IOS.red} />
+        </Pressable>
+      </View>
+
       <View style={styles.topRow}>
         <Pressable onPress={onToggleMonthView} style={styles.titleButton} hitSlop={8}>
-          <ViaLogo size={38} />
           {/* 애플 캘린더처럼 연도는 위에 작게, 월은 크게 */}
           <View style={styles.titleBox}>
             <Text style={styles.titleYear}>{selectedDate.getFullYear()}</Text>
@@ -68,96 +105,83 @@ export function CalendarHeader({
             style={styles.chevron}
           />
         </Pressable>
-        <View style={styles.actions}>
-          <Pressable onPress={onPressToday} style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}>
-            <Text style={styles.todayText}>{t('today')}</Text>
-          </Pressable>
-          <Pressable
-            onPress={onPressMenu}
-            hitSlop={8}
-            style={({ pressed }) => pressed && styles.pressed}
-            accessibilityLabel={t('menu')}
-          >
-            <Ionicons name="person-circle-outline" size={30} color={IOS.red} />
-          </Pressable>
-        </View>
+        <Pressable onPress={onPressToday} style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}>
+          <Text style={styles.todayText}>{t('today')}</Text>
+        </Pressable>
       </View>
 
-      {dday !== null && (
-        <Pressable onPress={onPressBanner} style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
-          {/* 두 사람의 색상 아바타를 살짝 겹쳐서 커플을 표현 */}
-          <View style={styles.avatars}>
-            <View style={[styles.avatar, { backgroundColor: myColor }]}>
-              <Text style={styles.avatarText}>{initialOf(myName)}</Text>
-            </View>
-            <View
-              style={[
-                styles.avatar,
-                styles.avatarOverlap,
-                partnerName
-                  ? { backgroundColor: partnerColor }
-                  : { backgroundColor: withAlpha(IOS.secondaryLabel, 0.25) },
-              ]}
-            >
-              {partnerName ? (
-                <Text style={styles.avatarText}>{initialOf(partnerName)}</Text>
-              ) : (
-                <Ionicons name="add" size={18} color={IOS.secondaryLabel} />
-              )}
-            </View>
-          </View>
+      <Pressable onPress={onPressBanner} style={({ pressed }) => [styles.banner, pressed && styles.pressed]}>
+        <View style={styles.avatars}>
+          <MemberAvatars
+            people={people}
+            size={32}
+            max={4}
+            showEmptySlot={isCouple && !partner}
+            ringColor={IOS.groupedBackground}
+          />
+        </View>
 
-          <View style={styles.bannerTextBox}>
-            <Text style={styles.bannerNames} numberOfLines={1}>
-              {partnerName ? `${myName} & ${partnerName}` : t('waitingPartner')}
-            </Text>
+        <View style={styles.bannerTextBox}>
+          <Text style={styles.bannerNames} numberOfLines={1}>
+            {title}
+          </Text>
+          {!!sub && (
             <Text style={styles.bannerSub} numberOfLines={1}>
-              {partnerName && anniversary ? t('since', { date: formatLongDate(anniversary) }) : t('tapToShareInvite')}
+              {sub}
             </Text>
+          )}
+        </View>
 
-          </View>
-
-          <View style={styles.bannerRight}>
-            <Text style={styles.bannerDday}>{dday > 0 ? `D+${dday}` : `D${dday - 1}`}</Text>
-            {partnerClock && (
-              <View style={styles.clockRow}>
-                <Ionicons name="time-outline" size={11} color={IOS.secondaryLabel} />
-                <Text style={styles.clockText} numberOfLines={1}>
-                  {partnerName} {partnerClock.time}
-                </Text>
-              </View>
-            )}
-          </View>
-        </Pressable>
-      )}
+        <View style={styles.bannerRight}>
+          {dday !== null && <Text style={styles.bannerDday}>{formatDday(dday)}</Text>}
+          {clock && (
+            <View style={styles.clockRow}>
+              <Ionicons name="time-outline" size={11} color={IOS.secondaryLabel} />
+              <Text style={styles.clockText} numberOfLines={1}>
+                {clock.name} {clock.time}
+              </Text>
+            </View>
+          )}
+        </View>
+      </Pressable>
     </View>
   );
 }
 
-/** 상대 현지 시각 (30초마다 갱신). 시차가 없으면 null */
-function usePartnerClock(partnerZone: string | null): { time: string } | null {
+/**
+ * 나와 시차가 있는 멤버의 현지 시각 (30초마다 갱신). 여러 명이면 먼저 들어온 사람.
+ * 시차가 있는 멤버가 없으면 null
+ */
+function useMemberClock(members: Member[], viewerId: string): { name: string; time: string } | null {
   const [now, setNow] = useState(() => new Date());
+  const myZone = deviceTimeZone();
+  const other = members.find(
+    (m) => m.id !== viewerId && !!m.time_zone && hasTimeDifference(myZone, m.time_zone ?? null, now),
+  );
+  const zone = other?.time_zone ?? null;
+
   useEffect(() => {
-    if (!partnerZone) return;
+    if (!zone) return;
     const timer = setInterval(() => setNow(new Date()), 30 * 1000);
     return () => clearInterval(timer);
-  }, [partnerZone]);
+  }, [zone]);
 
-  const myZone = deviceTimeZone();
-  if (!partnerZone || !myZone || !hasTimeDifference(myZone, partnerZone, now)) return null;
-  const time = formatTimeInZone(now, partnerZone);
+  if (!other || !zone || !myZone) return null;
+  const time = formatTimeInZone(now, zone);
   if (!time) return null;
   // 상대 쪽 날짜가 다르면 요일도 같이 (예: 'Mon 10:00 PM')
-  const theirDay = weekdayInZone(now, partnerZone);
+  const theirDay = weekdayInZone(now, zone);
   const myDay = weekdayInZone(now, myZone);
-  return { time: theirDay && theirDay !== myDay ? `${theirDay} ${time}` : time };
+  return { name: other.nickname || '?', time: theirDay && theirDay !== myDay ? `${theirDay} ${time}` : time };
 }
 
 const styles = StyleSheet.create({
-  container: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8, backgroundColor: IOS.background },
+  container: { paddingHorizontal: 16, paddingTop: 0, paddingBottom: 8, backgroundColor: IOS.background },
+  navRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 36, marginLeft: -8 },
+  back: { flexDirection: 'row', alignItems: 'center' },
+  backText: { fontSize: 17, color: IOS.red, marginLeft: -2 },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   titleButton: { flexDirection: 'row', alignItems: 'center', flexShrink: 1, gap: 6 },
-  actions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontSize: 26, fontWeight: '800', color: IOS.label, letterSpacing: -0.5, flexShrink: 1 },
   titleBox: { flexShrink: 1 },
   titleYear: { fontSize: 13, fontWeight: '700', color: IOS.red, marginBottom: -2 },
@@ -179,18 +203,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
-  avatars: { flexDirection: 'row', marginRight: 10 },
-  avatar: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: IOS.groupedBackground,
-  },
-  avatarOverlap: { marginLeft: -10 },
-  avatarText: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  avatars: { marginRight: 10 },
   bannerTextBox: { flex: 1, marginRight: 8 },
   bannerNames: { fontSize: 15, fontWeight: '700', color: IOS.label },
   bannerSub: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 1 },

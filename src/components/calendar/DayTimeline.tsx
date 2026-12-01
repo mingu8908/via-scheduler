@@ -9,12 +9,12 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 
-import { getEventPalette, IOS } from '../../lib/colors';
+import { IOS, type EventPalette } from '../../lib/colors';
 import { formatHourLabel, formatTime, formatTimeShort, isSameDay, minutesSinceStartOfDay, startOfDay } from '../../lib/dates';
 import { useI18n } from '../../providers/LanguageProvider';
 import { getAllDayEvents, layoutDayEvents, type PositionedEvent } from '../../lib/layoutEvents';
 import { multiDayPosition } from '../../lib/monthLayout';
-import type { CalendarEvent, Profile } from '../../types/database';
+import type { CalendarEvent } from '../../types/database';
 
 export const HOUR_HEIGHT = 60; // 1시간 = 60px → 1분 = 1px
 const GUTTER_WIDTH = 64; // 왼쪽 시간 라벨 영역
@@ -27,9 +27,8 @@ const MAX_ALL_DAY_COLLAPSED = 2; // 종일 일정이 많으면 2개만 보이고
 interface Props {
   date: Date;
   events: CalendarEvent[];
-  viewerId: string;
-  me: Profile | null;
-  partner: Profile | null;
+  /** 일정 색상 (보는 사람 기준) */
+  paletteOf: (event: CalendarEvent) => EventPalette;
   onPressEvent: (event: CalendarEvent) => void;
   /** 빈 시간대를 눌렀을 때 (30분 단위로 내림한 시각) */
   onPressEmptySlot: (start: Date) => void;
@@ -37,7 +36,7 @@ interface Props {
 
 const minutesToY = (minutes: number) => TOP_PADDING + (minutes / 60) * HOUR_HEIGHT;
 
-export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent, onPressEmptySlot }: Props) {
+export function DayTimeline({ date, events, paletteOf, onPressEvent, onPressEmptySlot }: Props) {
   const { t } = useI18n();
   const scrollRef = useRef<ScrollView>(null);
   const [columnAreaWidth, setColumnAreaWidth] = useState(0);
@@ -112,7 +111,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
           <Text style={styles.allDayLabel}>{t('allDayShort')}</Text>
           <View style={styles.allDayList}>
             {visibleAllDay.map((ev) => {
-              const palette = getEventPalette(ev, viewerId, me, partner);
+              const palette = paletteOf(ev);
               const span = multiDayPosition(ev, dayStart);
               return (
                 <Pressable
@@ -174,9 +173,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
                 key={p.event.id}
                 item={p}
                 areaWidth={columnAreaWidth}
-                viewerId={viewerId}
-                me={me}
-                partner={partner}
+                paletteOf={paletteOf}
                 onPress={onPressEvent}
               />
             ))}
@@ -210,15 +207,13 @@ function ColorBar({ colors }: { colors: string[] }) {
 interface EventBlockProps {
   item: PositionedEvent;
   areaWidth: number;
-  viewerId: string;
-  me: Profile | null;
-  partner: Profile | null;
+  paletteOf: (event: CalendarEvent) => EventPalette;
   onPress: (event: CalendarEvent) => void;
 }
 
-function EventBlock({ item, areaWidth, viewerId, me, partner, onPress }: EventBlockProps) {
+function EventBlock({ item, areaWidth, paletteOf, onPress }: EventBlockProps) {
   const { event, startMinutes, endMinutes, column, span, totalColumns } = item;
-  const palette = getEventPalette(event, viewerId, me, partner);
+  const palette = paletteOf(event);
 
   const columnWidth = areaWidth / totalColumns;
   const top = minutesToY(startMinutes) - TOP_PADDING + 1;

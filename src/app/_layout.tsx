@@ -4,40 +4,47 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
-import { CoupleProvider } from '../hooks/useCouple';
 import { useReminderSync } from '../hooks/useReminderSync';
+import { SpacesProvider, useSpaces } from '../hooks/useSpaces';
 import { IOS } from '../lib/colors';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { LanguageProvider } from '../providers/LanguageProvider';
 
 function RootNavigator() {
-  const { session, profile, initializing } = useAuth();
+  const { session, initializing } = useAuth();
+  const { spaces, loaded } = useSpaces();
   const segments = useSegments();
   const router = useRouter();
+  const hasSpaces = spaces.length > 0;
+  // 세션은 있는데 캘린더 목록을 아직 못 읽었으면 잠깐 기다림
+  const waiting = initializing || (!!session && !loaded);
 
   useEffect(() => {
-    if (initializing) return;
+    if (waiting) return;
 
     const first = segments[0] as string | undefined;
     const inAuthGroup = first === '(auth)';
     const inOnboarding = first === 'onboarding';
+    // 캘린더가 하나도 없을 때도 만들기/참여 화면은 열 수 있어야 함
+    const inSpaceFlow = first === 'new-calendar' || first === 'join-calendar';
 
     if (!session) {
       // 1) 세션 없음 → 로그인
       if (!inAuthGroup) router.replace('/(auth)/login');
-    } else if (!profile?.space_id) {
-      // 2) 세션은 있지만 커플 공간 미연결 → 온보딩
-      if (!inOnboarding) router.replace('/onboarding');
+    } else if (!hasSpaces) {
+      // 2) 캘린더가 하나도 없음 → 시작 화면 (이름 + 만들기/참여)
+      if (!inOnboarding && !inSpaceFlow) router.replace('/onboarding');
     } else if (inAuthGroup || inOnboarding || first === undefined) {
-      // 3) 둘 다 있음 → 메인 캘린더
+      // 3) 캘린더가 있음 → 캘린더 목록
       router.replace('/(tabs)');
     }
-  }, [initializing, session, profile?.space_id, segments, router]);
+  }, [waiting, session, hasSpaces, segments, router]);
 
   // 일정 알림 예약 + 알림 탭 처리 (메인 화면에 들어온 뒤에만 이동)
   const first = segments[0] as string | undefined;
-  const inMainApp = !!session && !!profile?.space_id && (first === '(tabs)' || first === 'event');
-  useReminderSync(!initializing && inMainApp);
+  const inMainApp =
+    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings');
+  useReminderSync(!waiting && inMainApp);
 
   return (
     <View style={styles.flex}>
@@ -45,9 +52,13 @@ function RootNavigator() {
         <Stack.Screen name="(auth)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="calendar/[spaceId]" />
+        <Stack.Screen name="calendar-settings/[spaceId]" />
         <Stack.Screen name="event/[id]" />
+        <Stack.Screen name="new-calendar" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="join-calendar" options={{ presentation: 'modal' }} />
       </Stack>
-      {initializing && (
+      {waiting && (
         <View style={styles.splash}>
           <ActivityIndicator size="large" />
         </View>
@@ -61,11 +72,11 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <LanguageProvider>
       <AuthProvider>
-        {/* 커플 정보는 캘린더 탭과 일정 상세 페이지가 같이 쓰므로 루트에서 한 번만 불러옴 */}
-        <CoupleProvider>
+        {/* 캘린더 목록과 멤버는 여러 화면이 같이 쓰므로 루트에서 한 번만 불러옴 */}
+        <SpacesProvider>
           <StatusBar style="dark" />
           <RootNavigator />
-        </CoupleProvider>
+        </SpacesProvider>
       </AuthProvider>
       </LanguageProvider>
     </SafeAreaProvider>

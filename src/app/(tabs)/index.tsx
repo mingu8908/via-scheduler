@@ -1,305 +1,250 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useMemo, useState } from 'react';
-import { useRouter } from 'expo-router';
-import {
-  ActionSheetIOS,
-  ActivityIndicator,
-  Alert,
-  LayoutAnimation,
-  Platform,
-  Pressable,
-  StyleSheet,
-  Text,
-  UIManager,
-  View,
-} from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { CalendarHeader } from '../../components/calendar/CalendarHeader';
-import { DayTimeline } from '../../components/calendar/DayTimeline';
-import { MonthGrid } from '../../components/calendar/MonthGrid';
-import { WeekStrip } from '../../components/calendar/WeekStrip';
-import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
-import { toDbTimes } from '../../lib/allDay';
-import { useCouple } from '../../hooks/useCouple';
-import { useEvents } from '../../hooks/useEvents';
-import { useToast } from '../../components/Toast';
-import { copyInviteCode, shareInviteCode } from '../../lib/invite';
-import { colorForNewEvent, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, getEventPalette, IOS } from '../../lib/colors';
-import {
-  addDays,
-  formatMonthDayWeekday,
-  fromDateKey,
-  getMonthGrid,
-  isSameDay,
-  roundToQuarterHour,
-  startOfDay,
-  toDateKey,
-} from '../../lib/dates';
-import { eventsOnDay } from '../../lib/layoutEvents';
+import { formatDday } from '../../components/calendar/CalendarHeader';
+import { MemberAvatars } from '../../components/spaces/MemberAvatars';
+import { ViaLogo } from '../../components/ViaLogo';
+import { spaceDisplayName, useSpaces, type SpaceInfo } from '../../hooks/useSpaces';
+import { getEventPalette, IOS } from '../../lib/colors';
+import { addDays, formatMonthDayWeekday, formatTime, fromDateKey, getDdayCount, isSameDay, startOfDay } from '../../lib/dates';
+import { fetchSpaceEvents } from '../../lib/eventQueries';
+import { expandEvents } from '../../lib/recurrence';
 import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/LanguageProvider';
 import type { CalendarEvent } from '../../types/database';
 
-if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
-  UIManager.setLayoutAnimationEnabledExperimental(true);
-}
+/** 다음 일정을 찾을 범위 */
+const NEXT_EVENT_DAYS = 60;
 
-export default function CalendarScreen() {
-  const { session, profile, signOut } = useAuth();
-  const { t } = useI18n();
+/** 홈: 내 캘린더 목록 */
+export default function CalendarListScreen() {
   const router = useRouter();
+  const { session } = useAuth();
+  const { spaces } = useSpaces();
+  const { t } = useI18n();
   const userId = session?.user.id ?? '';
-  const spaceId = profile?.space_id ?? null;
 
-  const { space, me, partner } = useCouple();
-
-  const [selectedDate, setSelectedDate] = useState(() => startOfDay(new Date()));
-  const [isMonthView, setIsMonthView] = useState(false);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [modalStart, setModalStart] = useState(() => roundToQuarterHour(new Date()));
-
-  // 선택한 날짜가 속한 달의 6주 그리드 전체를 조회 범위로 사용 (월이 바뀔 때만 재조회)
-  const monthKey = `${selectedDate.getFullYear()}-${selectedDate.getMonth()}`;
-  const [rangeStart, rangeEnd] = useMemo(() => {
-    const grid = getMonthGrid(selectedDate);
-    return [grid[0], addDays(grid[grid.length - 1], 1)];
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [monthKey]);
-
-  const { toast, showToast } = useToast();
-
-  const { events, loading, error, addEvent } = useEvents(spaceId, rangeStart, rangeEnd);
-
-  // 날짜별 점 색상 (최대 3개)
-  const dotColorsByKey = useMemo(() => {
-    const map = new Map<string, string[]>();
-    for (let d = new Date(rangeStart); d < rangeEnd; d = addDays(d, 1)) {
-      const dayEvents = eventsOnDay(events, d);
-      if (dayEvents.length === 0) continue;
-      const colors: string[] = [];
-      for (const ev of dayEvents) {
-        const c = getEventPalette(ev, userId, me, partner).barColors[0];
-        if (!colors.includes(c)) colors.push(c);
-        if (colors.length >= 3) break;
-      }
-      map.set(toDateKey(d), colors);
-    }
-    return map;
-  }, [events, rangeStart, rangeEnd, userId, me, partner]);
-
-  const dayEvents = useMemo(() => eventsOnDay(events, selectedDate), [events, selectedDate]);
-
-  const paletteOf = useCallback(
-    (ev: CalendarEvent) => getEventPalette(ev, userId, me, partner),
-    [userId, me, partner],
+  // 캘린더별 다음 일정 (화면에 돌아올 때마다 새로)
+  const [nextBySpace, setNextBySpace] = useState<Record<string, CalendarEvent | null>>({});
+  const spaceKey = spaces.map((s) => s.space.id).join(',');
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      const ids = spaceKey ? spaceKey.split(',') : [];
+      const now = new Date();
+      const until = addDays(now, NEXT_EVENT_DAYS);
+      Promise.all(
+        ids.map(async (id) => {
+          const { data } = await fetchSpaceEvents(id, now, until);
+          const next = expandEvents(data, now, until)
+            .filter((e) => new Date(e.end_time).getTime() > now.getTime())
+            .sort((a, b) => a.start_time.localeCompare(b.start_time))[0];
+          return [id, next ?? null] as const;
+        }),
+      ).then((pairs) => {
+        if (!cancelled) setNextBySpace(Object.fromEntries(pairs));
+      });
+      return () => {
+        cancelled = true;
+      };
+    }, [spaceKey]),
   );
 
-  const selectDate = useCallback((d: Date) => setSelectedDate(startOfDay(d)), []);
-
-  const toggleMonthView = () => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    setIsMonthView((v) => !v);
-  };
-
-  // 월간 달력에서 날짜를 고르면 주간 보기로 접고 해당 날짜 타임라인을 보여 줌
-  const selectFromMonth = (d: Date) => {
-    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-    selectDate(d);
-    setIsMonthView(false);
-  };
-
-  const openAddModal = (start?: Date) => {
-    if (start) {
-      setModalStart(start);
-    } else {
-      // + 버튼: 선택한 날짜 + 현재 시각(15분 반올림)
-      const now = roundToQuarterHour(new Date());
-      const s = new Date(selectedDate);
-      s.setHours(now.getHours(), now.getMinutes(), 0, 0);
-      setModalStart(s);
-    }
-    setModalVisible(true);
-  };
-
-  const handleSubmit = async (v: EventFormValues) => {
-    if (!spaceId || !userId) throw new Error(t('spaceNotFound'));
-    await addEvent({
-      space_id: spaceId,
-      creator_id: userId,
-      title: v.title,
-      description: v.description,
-      location: v.location,
-      ...toDbTimes(v.start, v.end, v.isAllDay),
-      is_all_day: v.isAllDay,
-      owner_type: v.ownerType,
-      color_hex: colorForNewEvent(v.ownerType, me, partner),
-      remind_minutes_before: v.remindMinutesBefore,
-      recurrence: v.recurrence,
-      recurrence_until: v.recurrenceUntil ? toDateKey(v.recurrenceUntil) : null,
-      excluded_dates: [],
-    });
-    if (!isSameDay(v.start, selectedDate)) selectDate(v.start);
-  };
-
-  // 일정 블록을 누르면 별도 상세 페이지로 이동
-  const handlePressEvent = (ev: CalendarEvent) => {
-    // 반복 일정의 회차면 원본 id + 회차 날짜로 이동
-    router.push({
-      pathname: '/event/[id]',
-      params: ev.series_id && ev.occurrence_key ? { id: ev.series_id, occ: ev.occurrence_key } : { id: ev.id },
-    });
-  };
-
-  const handleCopyInviteCode = async () => {
-    if (!space) return;
-    await copyInviteCode(space.invite_code);
-    showToast(t('inviteCodeCopied', { code: space.invite_code }));
-  };
-
-  const handleShareInviteCode = () => {
-    if (space) shareInviteCode(space.invite_code);
-  };
-
-  const confirmSignOut = () => {
-    Alert.alert(t('signOutQ'), t('signOutDesc'), [
-      { text: t('cancel'), style: 'cancel' },
-      { text: t('signOut'), style: 'destructive', onPress: () => signOut() },
-    ]);
-  };
-
-  const openMenu = () => {
-    const title = `${me?.nickname || t('me')} · ${session?.user.email ?? ''}`;
-    const actions = [handleCopyInviteCode, handleShareInviteCode, () => router.navigate('/settings'), confirmSignOut];
+  const openCreate = () => router.push('/new-calendar');
+  const openJoin = () => router.push('/join-calendar');
+  const openAddMenu = () => {
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        {
-          title,
-          options: [t('copyInviteCode'), t('shareInviteCode'), t('settings'), t('signOut'), t('cancel')],
-          destructiveButtonIndex: 3,
-          cancelButtonIndex: 4,
-        },
-        (index) => actions[index]?.(),
+        { options: [t('createCalendar'), t('joinWithCode'), t('cancel')], cancelButtonIndex: 2 },
+        (i) => (i === 0 ? openCreate() : i === 1 ? openJoin() : undefined),
       );
     } else {
-      Alert.alert(title, undefined, [
-        { text: t('copyInviteCode'), onPress: handleCopyInviteCode },
-        { text: t('shareInviteCode'), onPress: handleShareInviteCode },
-        { text: t('signOut'), style: 'destructive', onPress: confirmSignOut },
+      Alert.alert(t('calendars'), undefined, [
+        { text: t('createCalendar'), onPress: openCreate },
+        { text: t('joinWithCode'), onPress: openJoin },
         { text: t('cancel'), style: 'cancel' },
       ]);
     }
   };
 
-  // 라우팅 분기 직전 잠깐 렌더될 수 있으므로 가드
-  if (!session || !spaceId) return null;
-
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
-      <CalendarHeader
-        selectedDate={selectedDate}
-        anniversary={space?.anniversary_date ? fromDateKey(space.anniversary_date) : null}
-        myName={me?.nickname || t('me')}
-        myColor={me?.color_hex || DEFAULT_MY_COLOR}
-        partnerColor={partner?.color_hex || DEFAULT_PARTNER_COLOR}
-        partnerName={partner?.nickname ?? null}
-        partnerTimeZone={partner?.time_zone ?? null}
-        isMonthView={isMonthView}
-        onToggleMonthView={toggleMonthView}
-        onPressToday={() => selectDate(new Date())}
-        onPressMenu={openMenu}
-        onPressBanner={partner ? () => router.navigate('/settings') : handleCopyInviteCode}
-      />
-
-      {/* 월간 보기: 달력이 화면 전체를 씀 (날짜를 누르면 주간 + 타임라인으로 돌아감) */}
-      {isMonthView ? (
-        <>
-          {error && <Text style={styles.error}>{t('couldNotLoadEvents', { error })}</Text>}
-          <MonthGrid
-            selectedDate={selectedDate}
-            onSelectDate={selectFromMonth}
-            onChangeMonth={selectDate}
-            events={events}
-            paletteOf={paletteOf}
-          />
-        </>
-      ) : (
-        <>
-          <WeekStrip selectedDate={selectedDate} onSelectDate={selectDate} dotColorsByKey={dotColorsByKey} />
-
-          <View style={styles.dayBar}>
-            <Text style={styles.dayBarText}>{formatMonthDayWeekday(selectedDate)}</Text>
-            {loading ? (
-              <ActivityIndicator size="small" />
-            ) : (
-              <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? t('noEvents') : dayEvents.length === 1 ? t('oneEvent') : t('eventsCount', { n: dayEvents.length })}</Text>
-            )}
+      <ScrollView contentContainerStyle={styles.content}>
+        <View style={styles.titleRow}>
+          <View style={styles.titleLeft}>
+            <ViaLogo size={34} />
+            <Text style={styles.largeTitle}>{t('calendars')}</Text>
           </View>
-          {error && <Text style={styles.error}>{t('couldNotLoadEvents', { error })}</Text>}
+          <Pressable
+            onPress={openAddMenu}
+            hitSlop={8}
+            style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
+            accessibilityLabel={t('createCalendar')}
+          >
+            <Ionicons name="add" size={26} color="#fff" />
+          </Pressable>
+        </View>
 
-          <DayTimeline
-            date={selectedDate}
-            events={dayEvents}
+        <Text style={styles.count}>
+          {spaces.length === 1 ? t('oneCalendar') : t('calendarCount', { n: spaces.length })}
+        </Text>
+
+        {spaces.map((info) => (
+          <SpaceCard
+            key={info.space.id}
+            info={info}
             viewerId={userId}
-            me={me}
-            partner={partner}
-            onPressEvent={handlePressEvent}
-            onPressEmptySlot={(start) => openAddModal(start)}
+            next={nextBySpace[info.space.id]}
+            onPress={() => router.push({ pathname: '/calendar/[spaceId]', params: { spaceId: info.space.id } })}
           />
-        </>
-      )}
+        ))}
 
-      <Pressable
-        style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
-        onPress={() => openAddModal()}
-        accessibilityLabel={t('addEvent')}
-      >
-        <Ionicons name="add" size={32} color="#fff" />
-      </Pressable>
-
-      {toast}
-
-      <AddEventModal
-        visible={modalVisible}
-        initialStart={modalStart}
-        me={me}
-        partner={partner}
-        onClose={() => setModalVisible(false)}
-        onSubmit={handleSubmit}
-      />
+        <View style={styles.buttonRow}>
+          <Pressable onPress={openCreate} style={({ pressed }) => [styles.bottomButton, pressed && styles.pressed]}>
+            <Text style={styles.bottomButtonText}>{t('createCalendar')}</Text>
+          </Pressable>
+          <Pressable onPress={openJoin} style={({ pressed }) => [styles.bottomButton, pressed && styles.pressed]}>
+            <Text style={styles.bottomButtonText}>{t('joinWithCode')}</Text>
+          </Pressable>
+        </View>
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
+function SpaceCard({
+  info,
+  viewerId,
+  next,
+  onPress,
+}: {
+  info: SpaceInfo;
+  viewerId: string;
+  /** undefined = 아직 불러오는 중 */
+  next: CalendarEvent | null | undefined;
+  onPress: () => void;
+}) {
+  const { t } = useI18n();
+  const { space, members, me, partner } = info;
+  const ordered = me ? [me, ...members.filter((m) => m.id !== me.id)] : members;
+  const people = ordered.map((m) => ({ id: m.id, name: m.nickname || '?', color: m.color_hex }));
+  const dday =
+    space.dday_enabled && space.anniversary_date ? getDdayCount(fromDateKey(space.anniversary_date)) : null;
+  const waiting = space.kind === 'couple' && !partner;
+
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      <View style={styles.cardTop}>
+        <MemberAvatars people={people} size={30} max={4} showEmptySlot={waiting} />
+        <Text style={styles.cardName} numberOfLines={1}>
+          {spaceDisplayName(info, t('calendar'))}
+        </Text>
+        {dday !== null ? (
+          <Text style={styles.cardDday}>{formatDday(dday)}</Text>
+        ) : space.kind === 'group' ? (
+          <Text style={styles.badge}>{t('peopleCount', { n: members.length })}</Text>
+        ) : null}
+      </View>
+      {waiting ? (
+        <Text style={styles.nextEmpty}>{t('waitingPartner')}</Text>
+      ) : next === undefined ? (
+        <View style={styles.nextPlaceholder} />
+      ) : next ? (
+        <NextEvent event={next} info={info} viewerId={viewerId} />
+      ) : (
+        <Text style={styles.nextEmpty}>{t('noUpcoming')}</Text>
+      )}
+    </Pressable>
+  );
+}
+
+function NextEvent({ event, info, viewerId }: { event: CalendarEvent; info: SpaceInfo; viewerId: string }) {
+  const { t } = useI18n();
+  const palette = getEventPalette(event, viewerId, {
+    kind: info.space.kind,
+    me: info.me,
+    partner: info.partner,
+    members: info.members,
+  });
+  const start = new Date(event.start_time);
+  const today = startOfDay(new Date());
+  const time = event.is_all_day ? t('allDayLong') : formatTime(start);
+  // 이미 시작한 여러 날 일정은 오늘로 표시
+  const shownDay = start.getTime() < today.getTime() ? today : start;
+  const when = isSameDay(shownDay, today)
+    ? t('todayAt', { time })
+    : isSameDay(shownDay, addDays(today, 1))
+      ? t('tomorrowAt', { time })
+      : `${formatMonthDayWeekday(shownDay)} ${time}`;
+  return (
+    <View style={styles.next}>
+      <View style={styles.nextBar}>
+        {palette.barColors.map((c, i) => (
+          <View key={`${c}-${i}`} style={[styles.nextBarPart, { backgroundColor: c }]} />
+        ))}
+      </View>
+      <View style={styles.nextText}>
+        <Text style={styles.nextTitle} numberOfLines={1}>
+          {event.title}
+        </Text>
+        <Text style={styles.nextWhen} numberOfLines={1}>
+          {when}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: IOS.background },
-  dayBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: IOS.separator,
-  },
-  dayBarText: { fontSize: 15, fontWeight: '700', color: IOS.label },
-  dayBarCount: { fontSize: 13, color: IOS.secondaryLabel },
-  error: { color: IOS.red, fontSize: 12, paddingHorizontal: 16, paddingVertical: 4 },
-  fab: {
-    position: 'absolute',
-    right: 20,
-    bottom: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+  safe: { flex: 1, backgroundColor: IOS.groupedBackground },
+  content: { padding: 16, paddingBottom: 48 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8 },
+  titleLeft: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  largeTitle: { fontSize: 32, fontWeight: '800', color: IOS.label, letterSpacing: -0.5 },
+  addButton: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: IOS.red,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
   },
-  fabPressed: { transform: [{ scale: 0.94 }], opacity: 0.9 },
+  pressed: { opacity: 0.6 },
+  count: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 18, marginBottom: 8, marginLeft: 4 },
+  card: { backgroundColor: IOS.background, borderRadius: 14, padding: 14, marginBottom: 12 },
+  cardPressed: { opacity: 0.7 },
+  cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardName: { flex: 1, fontSize: 18, fontWeight: '700', color: IOS.label },
+  cardDday: { fontSize: 18, fontWeight: '800', color: IOS.label, fontVariant: ['tabular-nums'] },
+  badge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: IOS.secondaryLabel,
+    backgroundColor: IOS.groupedBackground,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    overflow: 'hidden',
+  },
+  next: { flexDirection: 'row', alignItems: 'center', marginTop: 12, gap: 8 },
+  nextBar: { width: 4, height: 34, borderRadius: 2, overflow: 'hidden' },
+  nextBarPart: { flex: 1 },
+  nextText: { flex: 1 },
+  nextTitle: { fontSize: 15, fontWeight: '600', color: IOS.label },
+  nextWhen: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 1 },
+  nextEmpty: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 12 },
+  nextPlaceholder: { height: 34, marginTop: 12 },
+  buttonRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  bottomButton: {
+    flex: 1,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: IOS.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bottomButtonText: { fontSize: 15, fontWeight: '600', color: IOS.blue },
 });

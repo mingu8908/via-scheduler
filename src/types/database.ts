@@ -1,10 +1,33 @@
 export type OwnerType = 'me' | 'partner' | 'both';
 
+export type SpaceKind = 'couple' | 'group';
+
+/** 캘린더 하나 (DB 테이블 이름은 spaces) */
 export interface Space {
   id: string;
   invite_code: string;
-  anniversary_date: string | null; // 'YYYY-MM-DD'
+  /** D-day 기준 날짜 'YYYY-MM-DD' */
+  anniversary_date: string | null;
   created_at: string;
+  /** 캘린더 이름. 커플 캘린더는 비어 있으면 두 사람 이름으로 표시 */
+  name: string | null;
+  kind: SpaceKind;
+  dday_enabled: boolean;
+  created_by: string | null;
+}
+
+/** 캘린더 멤버십 (누가 어떤 캘린더에 있는지 + 그 캘린더에서의 내 색상) */
+export interface SpaceMemberRow {
+  space_id: string;
+  user_id: string;
+  color_hex: string;
+  joined_at: string;
+}
+
+/** 화면에서 쓰는 멤버: 프로필 + 이 캘린더에서의 색상 (color_hex 는 캘린더별 색상) */
+export interface Member extends Profile {
+  color_hex: string;
+  joined_at: string;
 }
 
 export interface Profile {
@@ -36,6 +59,8 @@ export interface CalendarEvent {
   recurrence_until: string | null;
   /** 반복 중 삭제한 날짜들 'YYYY-MM-DD' */
   excluded_dates: string[] | null;
+  /** 그룹 캘린더: 이 일정에 참여하는 사람들. null 이면 모두 (커플 캘린더는 owner_type 사용) */
+  participant_ids: string[] | null;
   /** (앱 전용) 반복 일정을 펼친 한 회차일 때 원본 일정 id */
   series_id?: string;
   /** (앱 전용) 펼친 회차의 날짜 'YYYY-MM-DD' */

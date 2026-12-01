@@ -17,14 +17,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
-import { useCouple } from '../../hooks/useCouple';
+import { useSpace } from '../../hooks/useSpaces';
 import { useEventComments } from '../../hooks/useEventComments';
 import {
+  colorForGroupEvent,
   colorForNewEvent,
-  DEFAULT_MY_COLOR,
   DEFAULT_PARTNER_COLOR,
   getEventPalette,
   IOS,
+  participantsOf,
   resolveViewerOwner,
 } from '../../lib/colors';
 import { addDays, formatLongDate, formatMonthDayWeekday, formatRelative, formatTime, fromDateKey, isSameDay, toDateKey } from '../../lib/dates';
@@ -76,10 +77,15 @@ export default function EventDetailScreen() {
   const router = useRouter();
   useI18n(); // 언어가 바뀌면 다시 그리기
   const { session } = useAuth();
-  const { me, partner } = useCouple();
   const userId = session?.user.id ?? '';
 
   const [event, setEvent] = useState<CalendarEvent | null>(null);
+  // 이 일정이 속한 캘린더의 멤버 (커플이면 나/상대)
+  const info = useSpace(event?.space_id);
+  const me = info?.me ?? null;
+  const partner = info?.partner ?? null;
+  const members = info?.members ?? [];
+  const kind = info?.space.kind ?? 'couple';
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -178,13 +184,15 @@ export default function EventDetailScreen() {
         remindMinutesBefore: event.remind_minutes_before,
         recurrence: event.recurrence,
         recurrenceUntil: event.recurrence_until ? fromDateKey(event.recurrence_until) : null,
+        participantIds: event.participant_ids && event.participant_ids.length > 0 ? event.participant_ids : null,
       }
     : null;
 
   const handleSaveEdit = async (v: EventFormValues) => {
     if (!event) return;
-    // 저장은 다시 "작성자 기준"으로 변환
-    const ownerForCreator = createdByMe ? v.ownerType : flipOwner(v.ownerType);
+    // 저장은 다시 "작성자 기준"으로 변환 (그룹 캘린더는 참여자로 저장)
+    const isGroup = kind === 'group';
+    const ownerForCreator = isGroup ? 'both' : createdByMe ? v.ownerType : flipOwner(v.ownerType);
     const creatorProfile = createdByMe ? me : partner;
     const otherProfile = createdByMe ? partner : me;
     const { data, error } = await supabase
@@ -196,7 +204,10 @@ export default function EventDetailScreen() {
         ...toDbTimes(v.start, v.end, v.isAllDay),
         is_all_day: v.isAllDay,
         owner_type: ownerForCreator,
-        color_hex: colorForNewEvent(ownerForCreator, creatorProfile, otherProfile),
+        color_hex: isGroup
+          ? colorForGroupEvent(v.participantIds, members)
+          : colorForNewEvent(ownerForCreator, creatorProfile, otherProfile),
+        participant_ids: isGroup ? v.participantIds : null,
         remind_minutes_before: v.remindMinutesBefore,
         recurrence: v.recurrence,
         recurrence_until: v.recurrenceUntil ? toDateKey(v.recurrenceUntil) : null,
@@ -288,18 +299,25 @@ export default function EventDetailScreen() {
     );
   }
 
-  const palette = getEventPalette(event, userId, me, partner);
+  const palette = getEventPalette(event, userId, { kind, me, partner, members });
+  const nameOf = (id: string) => members.find((m) => m.id === id)?.nickname || t('partner');
   // 반복 일정이면 누른 회차의 날짜로 보여 줌 (수정은 반복 전체에 적용)
   const shown = occurrenceOf(event, occ);
   const start = new Date(shown.start_time);
   const end = new Date(shown.end_time);
   const ownerLabel =
-    palette.owner === 'both'
-      ? t('together')
-      : palette.owner === 'mine'
-        ? me?.nickname || t('me')
-        : partner?.nickname || t('partner');
-  const creatorName = createdByMe ? me?.nickname || t('you') : partner?.nickname || t('partner');
+    kind === 'group'
+      ? event.participant_ids && event.participant_ids.length > 0
+        ? participantsOf(event, members)
+            .map((m) => m.nickname || '?')
+            .join(', ')
+        : t('everyone')
+      : palette.owner === 'both'
+        ? t('together')
+        : palette.owner === 'mine'
+          ? me?.nickname || t('me')
+          : partner?.nickname || t('partner');
+  const creatorName = createdByMe ? me?.nickname || t('you') : nameOf(event.creator_id);
 
   // 종일 일정의 end 는 다음날 00:00 (배타적) 이므로 하루 빼서 표시
   const allDayLastDay = addDays(end, -1);
@@ -314,19 +332,32 @@ export default function EventDetailScreen() {
     ? t('allDayLong')
     : `${formatTime(start)} – ${formatTime(end)}  ·  ${formatDuration(start, end)}`;
 
-  // 시차가 있으면 상대 현지 기준 시간도 같이 (종일 일정은 날짜라서 제외)
+  // 시차가 있으면 다른 사람 현지 기준 시간도 같이 (종일 일정은 날짜라서 제외)
+  // 커플: 상대, 그룹: 이 일정에 참여하는 다른 사람들 (같은 시간대는 한 줄로, 최대 2줄)
   const myZone = deviceTimeZone();
-  const partnerZone = partner?.time_zone ?? null;
-  const partnerRange =
-    !event.is_all_day && partnerZone && hasTimeDifference(myZone, partnerZone, start)
-      ? formatRangeInZone(start, end, partnerZone)
-      : null;
-  const partnerTimeLine = partnerRange ? t('partnerTime', { name: partner?.nickname || t('partner'), range: partnerRange }) : undefined;
+  const others = (kind === 'group' ? participantsOf(event, members) : partner ? [partner] : []).filter(
+    (m) => m.id !== userId && !!m.time_zone && hasTimeDifference(myZone, m.time_zone ?? null, start),
+  );
+  const byZone = new Map<string, string[]>();
+  for (const m of others) byZone.set(m.time_zone!, [...(byZone.get(m.time_zone!) ?? []), m.nickname || '?']);
+  const partnerTimeLine = event.is_all_day
+    ? undefined
+    : Array.from(byZone.entries())
+        .slice(0, 2)
+        .map(([zone, names]) => {
+          const range = formatRangeInZone(start, end, zone);
+          return range ? t('partnerTime', { name: names.join(', '), range }) : null;
+        })
+        .filter(Boolean)
+        .join('\n') || undefined;
 
-  const authorOf = (c: EventComment) =>
-    c.user_id === userId
-      ? { name: me?.nickname || t('me'), color: me?.color_hex || DEFAULT_MY_COLOR }
-      : { name: partner?.nickname || t('partner'), color: partner?.color_hex || DEFAULT_PARTNER_COLOR };
+  const authorOf = (c: EventComment) => {
+    const m = members.find((x) => x.id === c.user_id);
+    return {
+      name: m?.nickname || (c.user_id === userId ? t('me') : t('partner')),
+      color: m?.color_hex || DEFAULT_PARTNER_COLOR,
+    };
+  };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -465,8 +496,10 @@ export default function EventDetailScreen() {
         visible={editing}
         initialStart={start}
         initialValues={editing ? editValues : null}
+        kind={kind}
         me={me}
         partner={partner}
+        members={members}
         onClose={() => setEditing(false)}
         onSubmit={handleSaveEdit}
       />
