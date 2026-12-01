@@ -33,6 +33,8 @@ export interface EventFormValues {
 interface Props {
   visible: boolean;
   initialStart: Date;
+  /** 수정 모드: 기존 값으로 채워서 열기 (ownerType 은 보는 사람 기준 'me'/'partner'/'both') */
+  initialValues?: EventFormValues | null;
   me: Profile | null;
   partner: Profile | null;
   onClose: () => void;
@@ -49,7 +51,8 @@ const REMIND_OPTIONS: { label: string; value: number | null }[] = [
 
 const HOUR_MS = 60 * 60 * 1000;
 
-export function AddEventModal({ visible, initialStart, me, partner, onClose, onSubmit }: Props) {
+export function AddEventModal({ visible, initialStart, initialValues, me, partner, onClose, onSubmit }: Props) {
+  const isEdit = !!initialValues;
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
   const [memo, setMemo] = useState('');
@@ -60,19 +63,31 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
   const [remind, setRemind] = useState<number | null>(10);
   const [saving, setSaving] = useState(false);
 
-  // 모달이 열릴 때마다 폼 초기화
+  // 모달이 열릴 때마다 폼 초기화 (수정 모드면 기존 값으로)
   useEffect(() => {
     if (!visible) return;
-    setTitle('');
-    setLocation('');
-    setMemo('');
-    setIsAllDay(false);
-    setStart(initialStart);
-    setEnd(new Date(initialStart.getTime() + HOUR_MS));
-    setOwnerType('me');
-    setRemind(10);
+    if (initialValues) {
+      setTitle(initialValues.title);
+      setLocation(initialValues.location ?? '');
+      setMemo(initialValues.description ?? '');
+      setIsAllDay(initialValues.isAllDay);
+      setStart(initialValues.start);
+      // 종일 일정의 end 는 다음날 00:00(배타적)으로 저장되므로, 화면에는 마지막 날로 보여줌
+      setEnd(initialValues.isAllDay ? addDays(initialValues.end, -1) : initialValues.end);
+      setOwnerType(initialValues.ownerType);
+      setRemind(initialValues.remindMinutesBefore);
+    } else {
+      setTitle('');
+      setLocation('');
+      setMemo('');
+      setIsAllDay(false);
+      setStart(initialStart);
+      setEnd(new Date(initialStart.getTime() + HOUR_MS));
+      setOwnerType('me');
+      setRemind(10);
+    }
     setSaving(false);
-  }, [visible, initialStart]);
+  }, [visible, initialStart, initialValues]);
 
   const myName = me?.nickname || 'Me';
   const partnerName = partner?.nickname || 'Partner';
@@ -143,9 +158,9 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
             <Pressable onPress={onClose} hitSlop={10} disabled={saving}>
               <Text style={styles.navCancel}>Cancel</Text>
             </Pressable>
-            <Text style={styles.navTitle}>New Event</Text>
+            <Text style={styles.navTitle}>{isEdit ? 'Edit Event' : 'New Event'}</Text>
             <Pressable onPress={handleSave} hitSlop={10} disabled={saving}>
-              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>Add</Text>}
+              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>{isEdit ? 'Save' : 'Add'}</Text>}
             </Pressable>
           </View>
 
@@ -158,7 +173,7 @@ export function AddEventModal({ visible, initialStart, me, partner, onClose, onS
                 placeholderTextColor={IOS.secondaryLabel}
                 value={title}
                 onChangeText={setTitle}
-                autoFocus
+                autoFocus={!isEdit}
                 returnKeyType="next"
               />
               <View style={styles.separator} />

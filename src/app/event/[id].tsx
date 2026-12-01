@@ -1,15 +1,36 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import {
+  ActionSheetIOS,
+  ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
 import { useCouple } from '../../hooks/useCouple';
-import { getEventPalette, IOS } from '../../lib/colors';
-import { addDays, formatMonthDayWeekday, formatTime, isSameDay } from '../../lib/dates';
+import { useEventComments } from '../../hooks/useEventComments';
+import {
+  colorForNewEvent,
+  DEFAULT_MY_COLOR,
+  DEFAULT_PARTNER_COLOR,
+  getEventPalette,
+  IOS,
+  resolveViewerOwner,
+} from '../../lib/colors';
+import { addDays, formatMonthDayWeekday, formatRelative, formatTime, isSameDay } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
-import type { CalendarEvent } from '../../types/database';
+import type { CalendarEvent, EventComment, OwnerType } from '../../types/database';
 
 const EVENT_COLUMNS =
   'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before';
@@ -30,6 +51,13 @@ function formatDuration(start: Date, end: Date): string {
   return `${m} min`;
 }
 
+/** owner_type 은 작성자 기준으로 저장 → 보는 사람이 작성자가 아니면 me/partner 를 뒤집어야 함 */
+function flipOwner(owner: OwnerType): OwnerType {
+  if (owner === 'me') return 'partner';
+  if (owner === 'partner') return 'me';
+  return 'both';
+}
+
 /** 일정 상세 페이지 (캘린더에서 일정 블록을 누르면 열림) */
 export default function EventDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -41,6 +69,11 @@ export default function EventDetailScreen() {
   const [event, setEvent] = useState<CalendarEvent | null>(null);
   const [loading, setLoading] = useState(true);
   const [deleting, setDeleting] = useState(false);
+  const [editing, setEditing] = useState(false);
+
+  const { comments, addComment, deleteComment } = useEventComments(id);
+  const [draft, setDraft] = useState('');
+  const [sending, setSending] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -92,6 +125,91 @@ export default function EventDetailScreen() {
     ]);
   };
 
+  // ---------- 수정 ----------
+  const createdByMe = event?.creator_id === userId;
+
+  const editValues: EventFormValues | null = event
+    ? {
+        title: event.title,
+        description: event.description,
+        location: event.location,
+        start: new Date(event.start_time),
+        end: new Date(event.end_time),
+        isAllDay: event.is_all_day,
+        // 폼은 "보는 사람 기준"으로 보여줌
+        ownerType: (() => {
+          const v = resolveViewerOwner(event, userId);
+          return v === 'mine' ? 'me' : v === 'partner' ? 'partner' : 'both';
+        })(),
+        remindMinutesBefore: event.remind_minutes_before,
+      }
+    : null;
+
+  const handleSaveEdit = async (v: EventFormValues) => {
+    if (!event) return;
+    // 저장은 다시 "작성자 기준"으로 변환
+    const ownerForCreator = createdByMe ? v.ownerType : flipOwner(v.ownerType);
+    const creatorProfile = createdByMe ? me : partner;
+    const otherProfile = createdByMe ? partner : me;
+    const { data, error } = await supabase
+      .from('events')
+      .update({
+        title: v.title,
+        description: v.description,
+        location: v.location,
+        start_time: v.start.toISOString(),
+        end_time: v.end.toISOString(),
+        is_all_day: v.isAllDay,
+        owner_type: ownerForCreator,
+        color_hex: colorForNewEvent(ownerForCreator, creatorProfile, otherProfile),
+        remind_minutes_before: v.remindMinutesBefore,
+      })
+      .eq('id', event.id)
+      .select(EVENT_COLUMNS)
+      .single();
+    if (error) throw error;
+    setEvent(data as CalendarEvent);
+  };
+
+  // ---------- 댓글 ----------
+  const sendComment = async () => {
+    const text = draft.trim();
+    if (!text || !userId) return;
+    setSending(true);
+    try {
+      await addComment(userId, text);
+      setDraft('');
+    } catch (e) {
+      Alert.alert('Could not post comment', e instanceof Error ? e.message : String(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const onLongPressComment = (c: EventComment) => {
+    if (c.user_id !== userId) return; // 내 댓글만 삭제 가능
+    const doDelete = async () => {
+      try {
+        await deleteComment(c.id);
+      } catch (e) {
+        Alert.alert('Could not delete comment', e instanceof Error ? e.message : String(e));
+      }
+    };
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: ['Delete Comment', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+        (i) => {
+          if (i === 0) doDelete();
+        },
+      );
+    } else {
+      Alert.alert('Delete this comment?', undefined, [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: doDelete },
+      ]);
+    }
+  };
+
   // 기본 헤더 대신 직접 만든 상단 바 사용 (상태바와 겹치지 않도록 SafeArea 위쪽 여백 포함)
   const header = (
     <>
@@ -101,6 +219,11 @@ export default function EventDetailScreen() {
           <Ionicons name="chevron-back" size={26} color={IOS.red} />
           <Text style={styles.backText}>Calendar</Text>
         </Pressable>
+        {event && (
+          <Pressable onPress={() => setEditing(true)} hitSlop={12} style={({ pressed }) => pressed && styles.pressed}>
+            <Text style={styles.editText}>Edit</Text>
+          </Pressable>
+        )}
       </View>
     </>
   );
@@ -137,7 +260,7 @@ export default function EventDetailScreen() {
       : palette.owner === 'mine'
         ? me?.nickname || 'Me'
         : partner?.nickname || 'Partner';
-  const creatorName = event.creator_id === userId ? me?.nickname || 'You' : partner?.nickname || 'Partner';
+  const creatorName = createdByMe ? me?.nickname || 'You' : partner?.nickname || 'Partner';
 
   // 종일 일정의 end 는 다음날 00:00 (배타적) 이므로 하루 빼서 표시
   const allDayLastDay = addDays(end, -1);
@@ -152,58 +275,139 @@ export default function EventDetailScreen() {
     ? 'All day'
     : `${formatTime(start)} – ${formatTime(end)}  ·  ${formatDuration(start, end)}`;
 
+  const authorOf = (c: EventComment) =>
+    c.user_id === userId
+      ? { name: me?.nickname || 'Me', color: me?.color_hex || DEFAULT_MY_COLOR }
+      : { name: partner?.nickname || 'Partner', color: partner?.color_hex || DEFAULT_PARTNER_COLOR };
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {header}
-      <ScrollView contentContainerStyle={styles.content}>
-        {/* 제목 + 누구의 일정 */}
-        <View style={styles.titleRow}>
-          <View style={styles.titleBar}>
-            {palette.barColors.map((c, i) => (
-              <View key={`${c}-${i}`} style={[styles.titleBarPart, { backgroundColor: c }]} />
-            ))}
-          </View>
-          <View style={styles.titleTextBox}>
-            <Text style={styles.title}>{event.title}</Text>
-            <View style={[styles.ownerChip, { backgroundColor: palette.background }]}>
-              <Text style={[styles.ownerChipText, { color: palette.text }]}>{ownerLabel}</Text>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {/* 제목 + 누구의 일정 */}
+          <View style={styles.titleRow}>
+            <View style={styles.titleBar}>
+              {palette.barColors.map((c, i) => (
+                <View key={`${c}-${i}`} style={[styles.titleBarPart, { backgroundColor: c }]} />
+              ))}
+            </View>
+            <View style={styles.titleTextBox}>
+              <Text style={styles.title}>{event.title}</Text>
+              <View style={[styles.ownerChip, { backgroundColor: palette.background }]}>
+                <Text style={[styles.ownerChipText, { color: palette.text }]}>{ownerLabel}</Text>
+              </View>
             </View>
           </View>
-        </View>
 
-        {/* 날짜/시간 */}
-        <View style={styles.group}>
-          <InfoRow icon="calendar-outline" label={dateLine} sub={timeLine} />
-          {!!event.location && (
+          {/* 날짜/시간 */}
+          <View style={styles.group}>
+            <InfoRow icon="calendar-outline" label={dateLine} sub={timeLine} />
+            {!!event.location && (
+              <>
+                <View style={styles.separator} />
+                <InfoRow icon="location-outline" label={event.location} />
+              </>
+            )}
+            <View style={styles.separator} />
+            <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before)} />
+          </View>
+
+          {/* 메모 */}
+          {!!event.description && (
             <>
-              <View style={styles.separator} />
-              <InfoRow icon="location-outline" label={event.location} />
+              <Text style={styles.groupHeader}>NOTES</Text>
+              <View style={[styles.group, styles.groupAfterHeader]}>
+                <Text style={styles.notes}>{event.description}</Text>
+              </View>
             </>
           )}
-          <View style={styles.separator} />
-          <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before)} />
+
+          <Text style={styles.meta}>Added by {creatorName}</Text>
+
+          {/* 댓글 */}
+          <Text style={styles.groupHeader}>
+            COMMENTS{comments.length > 0 ? ` · ${comments.length}` : ''}
+          </Text>
+          <View style={[styles.group, styles.groupAfterHeader]}>
+            {comments.length === 0 ? (
+              <Text style={styles.noComments}>No comments yet.</Text>
+            ) : (
+              comments.map((c, i) => {
+                const author = authorOf(c);
+                return (
+                  <View key={c.id}>
+                    {i > 0 && <View style={styles.commentSeparator} />}
+                    <Pressable
+                      onLongPress={() => onLongPressComment(c)}
+                      delayLongPress={350}
+                      style={({ pressed }) => [styles.comment, pressed && c.user_id === userId && styles.commentPressed]}
+                    >
+                      <View style={[styles.commentAvatar, { backgroundColor: author.color }]}>
+                        <Text style={styles.commentAvatarText}>{Array.from(author.name)[0]?.toUpperCase()}</Text>
+                      </View>
+                      <View style={styles.commentBody}>
+                        <View style={styles.commentHead}>
+                          <Text style={styles.commentAuthor}>{author.name}</Text>
+                          <Text style={styles.commentTime}>{formatRelative(new Date(c.created_at))}</Text>
+                        </View>
+                        <Text style={styles.commentText}>{c.content}</Text>
+                      </View>
+                    </Pressable>
+                  </View>
+                );
+              })
+            )}
+          </View>
+          {comments.some((c) => c.user_id === userId) && (
+            <Text style={styles.footerHint}>Press and hold your comment to delete it.</Text>
+          )}
+
+          <Pressable
+            onPress={confirmDelete}
+            disabled={deleting}
+            style={({ pressed }) => [styles.group, styles.deleteRow, (pressed || deleting) && styles.pressed]}
+          >
+            {deleting ? <ActivityIndicator /> : <Text style={styles.deleteText}>Delete Event</Text>}
+          </Pressable>
+        </ScrollView>
+
+        {/* 댓글 입력창 (하단 고정) */}
+        <View style={styles.inputBar}>
+          <TextInput
+            style={styles.input}
+            placeholder="Add a comment"
+            placeholderTextColor={IOS.secondaryLabel}
+            value={draft}
+            onChangeText={setDraft}
+            multiline
+            maxLength={500}
+          />
+          <Pressable
+            onPress={sendComment}
+            disabled={!draft.trim() || sending}
+            hitSlop={8}
+            accessibilityLabel="Send comment"
+            style={({ pressed }) => pressed && styles.pressed}
+          >
+            {sending ? (
+              <ActivityIndicator style={styles.sendSpinner} />
+            ) : (
+              <Ionicons name="arrow-up-circle" size={34} color={draft.trim() ? IOS.blue : IOS.separator} />
+            )}
+          </Pressable>
         </View>
+      </KeyboardAvoidingView>
 
-        {/* 메모 */}
-        {!!event.description && (
-          <>
-            <Text style={styles.groupHeader}>NOTES</Text>
-            <View style={[styles.group, styles.groupAfterHeader]}>
-              <Text style={styles.notes}>{event.description}</Text>
-            </View>
-          </>
-        )}
-
-        <Text style={styles.meta}>Added by {creatorName}</Text>
-
-        <Pressable
-          onPress={confirmDelete}
-          disabled={deleting}
-          style={({ pressed }) => [styles.group, styles.deleteRow, (pressed || deleting) && styles.pressed]}
-        >
-          {deleting ? <ActivityIndicator /> : <Text style={styles.deleteText}>Delete Event</Text>}
-        </Pressable>
-      </ScrollView>
+      <AddEventModal
+        visible={editing}
+        initialStart={start}
+        initialValues={editing ? editValues : null}
+        me={me}
+        partner={partner}
+        onClose={() => setEditing(false)}
+        onSubmit={handleSaveEdit}
+      />
     </SafeAreaView>
   );
 }
@@ -235,12 +439,21 @@ function InfoRow({
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: IOS.groupedBackground },
+  flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: IOS.groupedBackground },
   emptyText: { fontSize: 16, color: IOS.secondaryLabel },
-  navBar: { height: 44, justifyContent: 'center', paddingHorizontal: 8 },
-  backButton: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start' },
+  navBar: {
+    height: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingLeft: 8,
+    paddingRight: 16,
+  },
+  backButton: { flexDirection: 'row', alignItems: 'center' },
   backText: { fontSize: 17, color: IOS.red, marginLeft: -2 },
-  content: { padding: 16, paddingBottom: 48 },
+  editText: { fontSize: 17, color: IOS.red, fontWeight: '600' },
+  content: { padding: 16, paddingBottom: 32 },
 
   titleRow: { flexDirection: 'row', marginTop: 4, marginBottom: 20 },
   titleBar: { width: 6, borderRadius: 3, overflow: 'hidden', marginRight: 12 },
@@ -263,9 +476,48 @@ const styles = StyleSheet.create({
   infoValue: { fontSize: 16, color: IOS.secondaryLabel, marginLeft: 8 },
 
   notes: { fontSize: 16, lineHeight: 23, color: IOS.label, padding: 16 },
-  meta: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 16, marginLeft: 4 },
+  meta: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 12, marginLeft: 4 },
+
+  noComments: { fontSize: 15, color: IOS.secondaryLabel, padding: 16 },
+  comment: { flexDirection: 'row', paddingHorizontal: 16, paddingVertical: 12 },
+  commentPressed: { backgroundColor: IOS.groupedBackground },
+  commentSeparator: { height: StyleSheet.hairlineWidth, backgroundColor: IOS.separator, marginLeft: 58 },
+  commentAvatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  commentAvatarText: { color: '#fff', fontSize: 13, fontWeight: '700' },
+  commentBody: { flex: 1 },
+  commentHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  commentAuthor: { fontSize: 15, fontWeight: '700', color: IOS.label },
+  commentTime: { fontSize: 12, color: IOS.secondaryLabel, marginLeft: 8 },
+  commentText: { fontSize: 15, lineHeight: 21, color: IOS.label, marginTop: 2 },
+  footerHint: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 6, marginLeft: 4 },
 
   deleteRow: { marginTop: 28, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
   deleteText: { fontSize: 17, color: IOS.red, fontWeight: '600' },
   pressed: { opacity: 0.6 },
+
+  inputBar: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: IOS.background,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: IOS.separator,
+  },
+  input: {
+    flex: 1,
+    minHeight: 36,
+    maxHeight: 110,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: '#C7C7CC',
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 8,
+    fontSize: 16,
+    color: IOS.label,
+    backgroundColor: IOS.background,
+  },
+  sendSpinner: { width: 34, height: 34 },
 });

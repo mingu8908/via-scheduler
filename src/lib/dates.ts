@@ -149,3 +149,13 @@ export function roundToQuarterHour(date: Date): Date {
 export function rangesOverlap(aStart: number, aEnd: number, bStart: number, bEnd: number): boolean {
   return aStart < bEnd && bStart < aEnd;
 }
+
+/** 댓글 시간 표시: Just now / 5m ago / 3h ago / Yesterday 3:20 PM / Nov 28, 3:20 PM */
+export function formatRelative(date: Date, now: Date = new Date()): string {
+  const diffMin = Math.floor((now.getTime() - date.getTime()) / 60000);
+  if (diffMin < 1) return 'Just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  if (isSameDay(date, now)) return `${Math.floor(diffMin / 60)}h ago`;
+  if (isSameDay(date, addDays(now, -1))) return `Yesterday ${formatTime(date)}`;
+  return `${MONTH_NAMES[date.getMonth()].slice(0, 3)} ${date.getDate()}, ${formatTime(date)}`;
+}
