@@ -16,9 +16,10 @@ import {
 } from 'react-native';
 
 import { spaceDisplayName, useSpaces } from '../../hooks/useSpaces';
-import { useTodos } from '../../hooks/useTodos';
+import { todoOwnerId, useTodos } from '../../hooks/useTodos';
 import { IOS } from '../../lib/colors';
 import { fromDateKey, startOfDay, toDateKey } from '../../lib/dates';
+import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/LanguageProvider';
 import type { Todo } from '../../types/database';
 
@@ -35,10 +36,12 @@ interface Props {
   onConvert?: (todo: Todo) => void;
 }
 
-/** 할 일 추가/수정: 제목, 메모, 캘린더(또는 나만 보기), 날짜, 담당 */
+/** 할 일 추가/수정: 제목, 메모, 캘린더(또는 나만 보기), 누구 할 일(주인), 날짜 */
 export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose, onConvert }: Props) {
   const { t, lang } = useI18n();
   const { spaces } = useSpaces();
+  const { session } = useAuth();
+  const me = session?.user.id ?? null;
   const { addTodo, updateTodo, deleteTodo } = useTodos();
   const isEdit = !!todo;
 
@@ -47,7 +50,8 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
   const [spaceId, setSpaceId] = useState<string | null>(null);
   const [hasDate, setHasDate] = useState(false);
   const [date, setDate] = useState(() => startOfDay(new Date()));
-  const [assigneeId, setAssigneeId] = useState<string | null>(null);
+  /** 주인 (체크할 수 있는 사람). 기본은 나 */
+  const [ownerId, setOwnerId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // 열릴 때마다 초기화
@@ -59,14 +63,14 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
       setSpaceId(todo.space_id);
       setHasDate(!!todo.due_date);
       setDate(todo.due_date ? fromDateKey(todo.due_date) : startOfDay(new Date()));
-      setAssigneeId(todo.assignee_id);
+      setOwnerId(todoOwnerId(todo));
     } else {
       setTitle('');
       setNote('');
       setSpaceId(defaultSpaceId === undefined ? (spaces[0]?.space.id ?? null) : defaultSpaceId);
       setHasDate(!!defaultDate);
       setDate(startOfDay(defaultDate ?? new Date()));
-      setAssigneeId(null);
+      setOwnerId(me);
     }
     setSaving(false);
     // spaces 는 열릴 때의 값만 사용
@@ -74,11 +78,14 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
   }, [visible, todo, defaultSpaceId, defaultDate]);
 
   const info = spaceId ? spaces.find((s) => s.space.id === spaceId) ?? null : null;
-  const isGroup = info?.space.kind === 'group';
+  // 캘린더를 바꿔 주인이 그 캘린더 멤버가 아니면 나로
+  const owner = info?.members.find((m) => m.id === ownerId) ?? null;
+  const effectiveOwnerId = info && owner ? owner.id : me;
+  const ownerIsOther = !!owner && owner.id !== me;
 
   const chooseSpace = (id: string | null) => {
     setSpaceId(id);
-    setAssigneeId(null); // 담당은 캘린더마다 다름
+    if (id === null) setOwnerId(me); // 나만 보기는 늘 내 할 일
   };
 
   const handleSave = async () => {
@@ -91,7 +98,7 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
       note: note.trim() || null,
       space_id: spaceId,
       due_date: hasDate ? toDateKey(date) : null,
-      assignee_id: isGroup ? assigneeId : null,
+      assignee_id: effectiveOwnerId,
     };
     setSaving(true);
     try {
@@ -184,6 +191,37 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
             </View>
             {spaceId === null && <Text style={styles.footer}>{t('todoOnlyMeFooter')}</Text>}
 
+            {info && (
+              <>
+                <Text style={styles.header}>{t('assigneeHeader')}</Text>
+                <View style={styles.chipWrap}>
+                  {info.members.map((m) => {
+                    const selected = effectiveOwnerId === m.id;
+                    return (
+                      <Pressable
+                        key={m.id}
+                        onPress={() => setOwnerId(m.id)}
+                        style={[
+                          styles.chip,
+                          styles.memberChip,
+                          { borderColor: selected ? m.color_hex : 'transparent' },
+                          selected && { backgroundColor: `${m.color_hex}22` },
+                        ]}
+                      >
+                        <View style={[styles.dot, { backgroundColor: m.color_hex }]} />
+                        <Text style={[styles.chipText, selected && { color: m.color_hex, fontWeight: '700' }]}>
+                          {m.id === me ? t('meSuffix', { name: m.nickname || '?' }) : m.nickname || '?'}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={styles.footer}>
+                  {ownerIsOther ? t('todoOtherFooter', { name: owner?.nickname || '?' }) : t('todoMineFooter')}
+                </Text>
+              </>
+            )}
+
             <Text style={styles.header}>{t('dateHeader')}</Text>
             <View style={styles.group}>
               <View style={styles.row}>
@@ -206,41 +244,6 @@ export function TodoModal({ visible, todo, defaultSpaceId, defaultDate, onClose,
                 </>
               )}
             </View>
-            {hasDate && spaceId !== null && <Text style={styles.footer}>{t('todoShownOnDay')}</Text>}
-
-            {isGroup && info && (
-              <>
-                <Text style={styles.header}>{t('assigneeHeader')}</Text>
-                <View style={styles.chipWrap}>
-                  {info.members.map((m) => {
-                    const selected = assigneeId === m.id;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        onPress={() => setAssigneeId(selected ? null : m.id)}
-                        style={[
-                          styles.chip,
-                          styles.memberChip,
-                          { borderColor: selected ? m.color_hex : 'transparent' },
-                          selected && { backgroundColor: `${m.color_hex}22` },
-                        ]}
-                      >
-                        <View style={[styles.dot, { backgroundColor: m.color_hex }]} />
-                        <Text style={[styles.chipText, selected && { color: m.color_hex, fontWeight: '700' }]}>
-                          {m.nickname || '?'}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                  <Pressable
-                    onPress={() => setAssigneeId(null)}
-                    style={[styles.chip, assigneeId === null && styles.chipActive]}
-                  >
-                    <Text style={[styles.chipText, assigneeId === null && styles.chipTextActive]}>{t('anyone')}</Text>
-                  </Pressable>
-                </View>
-              </>
-            )}
 
             {isEdit && todo && todo.space_id && onConvert && (
               <>

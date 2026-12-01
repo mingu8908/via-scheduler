@@ -3,30 +3,25 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { SpaceInfo } from '../../hooks/useSpaces';
 import { spaceDisplayName } from '../../hooks/useSpaces';
-import { useTodos } from '../../hooks/useTodos';
+import { todoOwnerId, useTodos } from '../../hooks/useTodos';
 import { IOS } from '../../lib/colors';
-import { addDays, formatMonthDayWeekday, fromDateKey, startOfDay, toDateKey } from '../../lib/dates';
+import { differenceInCalendarDays, formatMonthDayWeekday, fromDateKey, startOfDay } from '../../lib/dates';
+import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/LanguageProvider';
 import type { Todo } from '../../types/database';
 
-/** 'Today' / 'Tomorrow' / '12월 4일 (금)' + 지난 날짜인지 */
-export function useDueLabel() {
-  const { t } = useI18n();
-  return (due: string | null): { text: string; overdue: boolean } => {
-    if (!due) return { text: t('noDate'), overdue: false };
-    const today = toDateKey(startOfDay(new Date()));
-    if (due === today) return { text: t('today'), overdue: false };
-    if (due === toDateKey(addDays(startOfDay(new Date()), 1))) return { text: t('tomorrow'), overdue: false };
-    return { text: formatMonthDayWeekday(fromDateKey(due)), overdue: due < today };
-  };
+/** 할 일 D-day: 오늘 = D-Day, 남은 날 = D-3, 지난 날 = D+2 */
+export function todoDday(due: string): { text: string; diff: number } {
+  const diff = differenceInCalendarDays(fromDateKey(due), startOfDay(new Date()));
+  return { text: diff === 0 ? 'D-Day' : diff > 0 ? `D-${diff}` : `D+${-diff}`, diff };
 }
 
-/** 할 일이 속한 캘린더 색 (나만 보기면 내 첫 캘린더 색 대신 회색) */
+/** 할 일 색 = 주인의 그 캘린더 색 (나만 보기면 회색) */
 export function todoColor(todo: Todo, spaces: SpaceInfo[]): string {
   if (!todo.space_id) return IOS.secondaryLabel;
   const info = spaces.find((s) => s.space.id === todo.space_id);
-  const assignee = todo.assignee_id ? info?.members.find((m) => m.id === todo.assignee_id) : null;
-  return assignee?.color_hex ?? info?.me?.color_hex ?? IOS.secondaryLabel;
+  const owner = info?.members.find((m) => m.id === todoOwnerId(todo));
+  return owner?.color_hex ?? info?.me?.color_hex ?? IOS.secondaryLabel;
 }
 
 interface Props {
@@ -39,14 +34,22 @@ interface Props {
   onPress: (todo: Todo) => void;
 }
 
-/** 체크박스 + 제목 + (날짜 · 캘린더 · 담당) */
+/**
+ * 체크박스 + 제목 + (날짜 · 캘린더 · 부탁한 사람) + D-day.
+ * 체크는 주인만. 다른 사람 할 일은 주인 색으로 읽기 전용 표시
+ */
 export function TodoRow({ todo, spaces, compact, first, onPress }: Props) {
   const { t } = useI18n();
+  const { session } = useAuth();
   const { setDone } = useTodos();
-  const dueLabel = useDueLabel();
+  const me = session?.user.id;
   const info = todo.space_id ? spaces.find((s) => s.space.id === todo.space_id) : null;
-  const assignee = todo.assignee_id ? info?.members.find((m) => m.id === todo.assignee_id) : null;
-  const due = dueLabel(todo.due_date);
+  const ownerId = todoOwnerId(todo);
+  const isMine = ownerId === me;
+  const owner = info?.members.find((m) => m.id === ownerId);
+  const ownerName = owner?.nickname || '?';
+  const color = todoColor(todo, spaces);
+  const dday = todo.due_date && !todo.done ? todoDday(todo.due_date) : null;
 
   const toggle = () =>
     setDone(todo.id, !todo.done).catch((e: unknown) =>
@@ -54,33 +57,59 @@ export function TodoRow({ todo, spaces, compact, first, onPress }: Props) {
     );
 
   const meta = [
+    todo.due_date ? formatMonthDayWeekday(fromDateKey(todo.due_date)) : t('noDate'),
     info ? spaceDisplayName(info, t('calendar')) : t('onlyMe'),
-    assignee ? assignee.nickname || '?' : null,
+    !isMine ? t('todoForName', { name: ownerName }) : null,
   ].filter(Boolean);
+
+  const box = (
+    <View
+      style={[
+        compact ? styles.boxSmall : styles.box,
+        !isMine && { borderColor: color, borderStyle: 'dashed' },
+        todo.done && (isMine ? styles.boxDone : { backgroundColor: color, borderColor: color, borderStyle: 'solid' }),
+      ]}
+    >
+      {todo.done && <Ionicons name="checkmark" size={compact ? 12 : 15} color="#fff" />}
+    </View>
+  );
 
   return (
     <Pressable
       onPress={() => onPress(todo)}
       style={({ pressed }) => [compact ? styles.rowCompact : styles.row, !first && !compact && styles.divider, pressed && styles.pressed]}
     >
-      <Pressable onPress={toggle} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: todo.done }}>
-        <View style={[compact ? styles.boxSmall : styles.box, todo.done && styles.boxDone]}>
-          {todo.done && <Ionicons name="checkmark" size={compact ? 12 : 15} color="#fff" />}
-        </View>
-      </Pressable>
+      {isMine ? (
+        <Pressable onPress={toggle} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: todo.done }}>
+          {box}
+        </Pressable>
+      ) : (
+        box
+      )}
       <View style={styles.textBox}>
         <Text style={[compact ? styles.titleCompact : styles.title, todo.done && styles.titleDone]} numberOfLines={compact ? 1 : 2}>
           {todo.title}
-          {compact && assignee ? <Text style={styles.assigneeInline}>  {assignee.nickname}</Text> : null}
+          {compact && !isMine ? <Text style={[styles.ownerInline, { color }]}>  {ownerName}</Text> : null}
         </Text>
         {!compact && (
           <Text style={[styles.meta, todo.done && styles.titleDone]} numberOfLines={1}>
-            <Text style={due.overdue && !todo.done ? styles.overdue : undefined}>{due.text}</Text>
-            {meta.map((m) => ` · ${m}`).join('')}
+            {meta.join(' · ')}
           </Text>
         )}
       </View>
-      {!compact && !todo.done && <View style={[styles.dot, { backgroundColor: todoColor(todo, spaces) }]} />}
+      {!compact && dday && (
+        <View style={[styles.badge, dday.diff < 0 ? styles.badgeOverdue : dday.diff === 0 ? styles.badgeToday : styles.badgeLater]}>
+          <Text
+            style={[
+              styles.badgeText,
+              dday.diff < 0 ? styles.badgeTextOverdue : dday.diff === 0 ? styles.badgeTextToday : styles.badgeTextLater,
+            ]}
+          >
+            {dday.text}
+          </Text>
+        </View>
+      )}
+      {!compact && !dday && !todo.done && <View style={[styles.dot, { backgroundColor: color }]} />}
     </Pressable>
   );
 }
@@ -113,8 +142,15 @@ const styles = StyleSheet.create({
   title: { fontSize: 16, color: IOS.label },
   titleCompact: { fontSize: 14, fontWeight: '600', color: IOS.label },
   titleDone: { color: IOS.secondaryLabel, textDecorationLine: 'line-through', fontWeight: '400' },
-  assigneeInline: { fontSize: 12, fontWeight: '400', color: IOS.secondaryLabel },
+  ownerInline: { fontSize: 12, fontWeight: '600' },
   meta: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 2 },
-  overdue: { color: IOS.red },
+  badge: { minWidth: 48, paddingHorizontal: 8, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  badgeOverdue: { backgroundColor: '#FFE5E3' },
+  badgeToday: { backgroundColor: '#E5F0FF' },
+  badgeLater: { backgroundColor: IOS.groupedBackground },
+  badgeText: { fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  badgeTextOverdue: { color: IOS.red },
+  badgeTextToday: { color: IOS.blue },
+  badgeTextLater: { color: IOS.secondaryLabel },
   dot: { width: 8, height: 8, borderRadius: 4 },
 });

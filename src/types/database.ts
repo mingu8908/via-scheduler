@@ -80,7 +80,7 @@ export interface Todo {
   note: string | null;
   /** 'YYYY-MM-DD'. 있으면 그날 캘린더에 표시 */
   due_date: string | null;
-  /** 그룹 캘린더 담당자. null 이면 누구나 */
+  /** 할 일 주인 (체크할 수 있는 사람). 예전 데이터는 null 일 수 있음 = 만든 사람 */
   assignee_id: string | null;
   done: boolean;
   done_at: string | null;

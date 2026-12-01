@@ -284,8 +284,11 @@ const en = {
   dateHeader: 'DATE',
   setDate: 'Set a Date',
   dateRow: 'Date',
-  assigneeHeader: 'ASSIGNED TO',
-  anyone: 'Anyone',
+  assigneeHeader: 'WHOSE TO-DO',
+  todoForName: 'For {name}',
+  requestedHeader: 'ASKED OF OTHERS',
+  todoMineFooter: 'Only you can check it off. Others in this calendar see it on that day.',
+  todoOtherFooter: 'Goes to {name}\'s to-do list. Only {name} can check it off.',
   noDate: 'No date',
   tomorrow: 'Tomorrow',
   makeEvent: 'Make It an Event',
@@ -299,7 +302,6 @@ const en = {
   enterTodoTitle: 'Please enter a to-do',
   couldNotSaveTodo: 'Could not save the to-do',
   todoDoneBy: 'Done by {name}',
-  todoShownOnDay: 'Shows on this day in the calendar.',
   todoOnlyMeFooter: 'Only you can see it. It stays on the home screen.',
 };
 
@@ -570,8 +572,11 @@ const ko: Record<MessageKey, string> = {
   dateHeader: '날짜',
   setDate: '날짜 정하기',
   dateRow: '날짜',
-  assigneeHeader: '담당',
-  anyone: '누구나',
+  assigneeHeader: '누구 할 일인가요?',
+  todoForName: '{name}에게 부탁',
+  requestedHeader: '부탁한 일',
+  todoMineFooter: '체크는 나만 할 수 있어요. 캘린더 멤버에게는 그날 일정처럼 보여요.',
+  todoOtherFooter: '{name}의 할 일 목록에 들어가요. 체크는 {name}만 할 수 있어요.',
   noDate: '날짜 없음',
   tomorrow: '내일',
   makeEvent: '일정으로 만들기',
@@ -585,7 +590,6 @@ const ko: Record<MessageKey, string> = {
   enterTodoTitle: '할 일을 입력해 주세요',
   couldNotSaveTodo: '할 일을 저장하지 못했어요',
   todoDoneBy: '{name} 완료',
-  todoShownOnDay: '그날 캘린더에 체크박스로 나와요.',
   todoOnlyMeFooter: '나만 볼 수 있고, 홈 화면에만 나와요.',
 };
 

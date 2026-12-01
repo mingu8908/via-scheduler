@@ -6,18 +6,18 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { TodoModal } from '../components/todos/TodoModal';
 import { TodoRow } from '../components/todos/TodoRow';
-import { useConvertTodo, useVisibleTodos } from '../components/todos/TodoSection';
+import { useConvertTodo, useMyTodos } from '../components/todos/TodoSection';
 import { useSpaces } from '../hooks/useSpaces';
 import { IOS } from '../lib/colors';
 import { useI18n } from '../providers/LanguageProvider';
 import type { Todo } from '../types/database';
 
-/** 할 일 전체 (안 한 것 + 최근 2주 안에 완료한 것) */
+/** 할 일 전체: 내 할 일 + 다른 사람에게 부탁한 일 + 최근 3일 안에 완료한 것 */
 export default function TodosScreen() {
   const router = useRouter();
   const { t } = useI18n();
   const { spaces } = useSpaces();
-  const visible = useVisibleTodos();
+  const { mine: visible, requested } = useMyTodos();
   const convert = useConvertTodo();
   const [editing, setEditing] = useState<Todo | null>(null);
   const [adding, setAdding] = useState(false);
@@ -50,6 +50,17 @@ export default function TodosScreen() {
           ))}
           {open.length === 0 && <Text style={styles.empty}>{t('noTodos')}</Text>}
         </View>
+
+        {requested.length > 0 && (
+          <>
+            <Text style={styles.header}>{t('requestedHeader')}</Text>
+            <View style={styles.card}>
+              {requested.map((todo, i) => (
+                <TodoRow key={todo.id} todo={todo} spaces={spaces} first={i === 0} onPress={setEditing} />
+              ))}
+            </View>
+          </>
+        )}
 
         {done.length > 0 && (
           <>

@@ -6,7 +6,7 @@ import { useAuth } from '../providers/AuthProvider';
 import type { Todo } from '../types/database';
 
 /** 완료한 할 일은 최근 며칠 것만 불러옴 */
-const DONE_KEEP_DAYS = 14;
+const DONE_KEEP_DAYS = 3;
 
 export type TodoInput = Pick<Todo, 'title' | 'note' | 'space_id' | 'due_date' | 'assignee_id'>;
 
@@ -140,6 +140,11 @@ export function useTodos(): TodosState {
   const ctx = useContext(TodosContext);
   if (!ctx) throw new Error('useTodos must be used inside TodosProvider.');
   return ctx;
+}
+
+/** 할 일 주인 (체크할 수 있는 사람). 예전 데이터는 만든 사람 */
+export function todoOwnerId(todo: Todo): string {
+  return todo.assignee_id ?? todo.creator_id;
 }
 
 /**

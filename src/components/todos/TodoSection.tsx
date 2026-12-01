@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { useSpaces } from '../../hooks/useSpaces';
-import { sortTodos, useTodos } from '../../hooks/useTodos';
+import { sortTodos, todoOwnerId, useTodos } from '../../hooks/useTodos';
 import { IOS } from '../../lib/colors';
 import { startOfDay } from '../../lib/dates';
+import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/LanguageProvider';
 import type { Todo } from '../../types/database';
 import { TodoModal } from './TodoModal';
@@ -15,14 +16,23 @@ import { TodoRow } from './TodoRow';
 /** 홈에 보여 줄 안 한 할 일 수 */
 const HOME_LIMIT = 5;
 
-/** 내가 볼 수 있는 할 일 중 지금 내 캘린더에 속한 것 (나간 캘린더 제외) */
-export function useVisibleTodos(): Todo[] {
+/**
+ * 지금 내 캘린더에 속한 할 일 (나간 캘린더 제외)을
+ * 내 할 일(mine)과 내가 다른 사람에게 부탁한 일(requested)로 나눔
+ */
+export function useMyTodos(): { mine: Todo[]; requested: Todo[] } {
   const { todos } = useTodos();
   const { spaces } = useSpaces();
+  const { session } = useAuth();
+  const me = session?.user.id;
   return useMemo(() => {
     const ids = new Set(spaces.map((s) => s.space.id));
-    return sortTodos(todos.filter((x) => !x.space_id || ids.has(x.space_id)));
-  }, [todos, spaces]);
+    const inMyCalendars = sortTodos(todos.filter((x) => !x.space_id || ids.has(x.space_id)));
+    return {
+      mine: inMyCalendars.filter((x) => todoOwnerId(x) === me),
+      requested: inMyCalendars.filter((x) => x.creator_id === me && todoOwnerId(x) !== me),
+    };
+  }, [todos, spaces, me]);
 }
 
 /** '일정으로 만들기': 그 캘린더로 가서 일정 입력창을 할 일 제목으로 열기 */
@@ -34,12 +44,12 @@ export function useConvertTodo() {
   };
 }
 
-/** 홈 맨 위 할 일 목록 (안 한 것 최대 5개 + 오늘 완료한 것) */
+/** 홈 할 일 목록: 내 할 일 중 안 한 것 최대 5개 + 오늘 완료한 것 */
 export function TodoSection() {
   const { t } = useI18n();
   const router = useRouter();
   const { spaces } = useSpaces();
-  const visible = useVisibleTodos();
+  const { mine: visible } = useMyTodos();
   const convert = useConvertTodo();
   const [editing, setEditing] = useState<Todo | null>(null);
   const [adding, setAdding] = useState(false);

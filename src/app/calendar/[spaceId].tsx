@@ -22,7 +22,7 @@ import { WeekStrip } from '../../components/calendar/WeekStrip';
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
 import { TodoModal } from '../../components/todos/TodoModal';
 import { TodoRow } from '../../components/todos/TodoRow';
-import { useTodos } from '../../hooks/useTodos';
+import { todoOwnerId, useTodos } from '../../hooks/useTodos';
 import { toDbTimes } from '../../lib/allDay';
 import { spaceDisplayName, useSpace, useSpaces } from '../../hooks/useSpaces';
 import { useEvents } from '../../hooks/useEvents';
@@ -130,8 +130,18 @@ export default function CalendarScreen() {
     const key = toDateKey(selectedDate);
     return todos
       .filter((x) => x.space_id === spaceId && x.due_date === key)
-      .sort((a, b) => Number(a.done) - Number(b.done) || a.created_at.localeCompare(b.created_at));
-  }, [todos, spaceId, selectedDate]);
+      .sort(
+        (a, b) =>
+          Number(a.done) - Number(b.done) ||
+          Number(todoOwnerId(a) !== userId) - Number(todoOwnerId(b) !== userId) ||
+          a.created_at.localeCompare(b.created_at),
+      );
+  }, [todos, spaceId, selectedDate, userId]);
+
+  /** 내 할 일이나 내가 부탁한 일만 열어서 고칠 수 있음 (다른 사람 할 일은 보기만) */
+  const openTodo = (todo: Todo) => {
+    if (todoOwnerId(todo) === userId || todo.creator_id === userId) setTodoModal({ todo });
+  };
 
   const startConvert = (todo: Todo) => {
     setTodoModal(null);
@@ -325,13 +335,13 @@ export default function CalendarScreen() {
             )}
           </View>
 
-          {/* 그날 할 일: 체크박스로 (바로 체크 가능) */}
+          {/* 그날 할 일: 내 것은 바로 체크, 다른 사람 것은 보기만 */}
           {dayTodos.length > 0 && (
             <View style={styles.todoStrip}>
               <Text style={styles.todoLabel}>{t('todos')}</Text>
               <View style={styles.todoList}>
                 {dayTodos.map((todo) => (
-                  <TodoRow key={todo.id} todo={todo} spaces={spaces} compact onPress={(x) => setTodoModal({ todo: x })} />
+                  <TodoRow key={todo.id} todo={todo} spaces={spaces} compact onPress={openTodo} />
                 ))}
               </View>
             </View>
