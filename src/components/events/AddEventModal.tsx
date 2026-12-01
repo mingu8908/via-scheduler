@@ -41,6 +41,8 @@ export interface EventFormValues {
 interface Props {
   visible: boolean;
   initialStart: Date;
+  /** 새 일정 제목 미리 채우기 (할 일 → 일정으로 만들기) */
+  initialTitle?: string;
   /** 수정 모드: 기존 값으로 채워서 열기 (ownerType 은 보는 사람 기준 'me'/'partner'/'both') */
   initialValues?: EventFormValues | null;
   /** 커플이면 나/상대/함께, 그룹이면 멤버 여러 명 선택 */
@@ -63,7 +65,7 @@ const REMIND_OPTIONS: { labelKey: MessageKey; value: number | null }[] = [
 
 const HOUR_MS = 60 * 60 * 1000;
 
-export function AddEventModal({ visible, initialStart, initialValues, kind, me, partner, members, onClose, onSubmit }: Props) {
+export function AddEventModal({ visible, initialStart, initialTitle, initialValues, kind, me, partner, members, onClose, onSubmit }: Props) {
   const { t, lang } = useI18n();
   const pickerLocale = lang === 'ko' ? 'ko-KR' : 'en-US';
   const isEdit = !!initialValues;
@@ -97,7 +99,7 @@ export function AddEventModal({ visible, initialStart, initialValues, kind, me, 
       setUntil(initialValues.recurrenceUntil);
       setParticipants(initialValues.participantIds);
     } else {
-      setTitle('');
+      setTitle(initialTitle ?? '');
       setLocation('');
       setMemo('');
       setIsAllDay(false);
@@ -113,7 +115,7 @@ export function AddEventModal({ visible, initialStart, initialValues, kind, me, 
     setSaving(false);
     // me 는 열릴 때의 값만 사용
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, initialStart, initialValues]);
+  }, [visible, initialStart, initialValues, initialTitle]);
 
   /** 그룹: 멤버 선택 토글. 마지막 한 명은 끌 수 없음 */
   const toggleParticipant = (id: string) => {

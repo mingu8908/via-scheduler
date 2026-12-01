@@ -6,6 +6,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useReminderSync } from '../hooks/useReminderSync';
 import { SpacesProvider, useSpaces } from '../hooks/useSpaces';
+import { TodosProvider } from '../hooks/useTodos';
 import { IOS } from '../lib/colors';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 import { LanguageProvider } from '../providers/LanguageProvider';
@@ -43,7 +44,7 @@ function RootNavigator() {
   // 일정 알림 예약 + 알림 탭 처리 (메인 화면에 들어온 뒤에만 이동)
   const first = segments[0] as string | undefined;
   const inMainApp =
-    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings');
+    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings' || first === 'todos');
   useReminderSync(!waiting && inMainApp);
 
   return (
@@ -57,6 +58,7 @@ function RootNavigator() {
         <Stack.Screen name="event/[id]" />
         <Stack.Screen name="new-calendar" options={{ presentation: 'modal' }} />
         <Stack.Screen name="join-calendar" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="todos" />
       </Stack>
       {waiting && (
         <View style={styles.splash}>
@@ -74,8 +76,10 @@ export default function RootLayout() {
       <AuthProvider>
         {/* 캘린더 목록과 멤버는 여러 화면이 같이 쓰므로 루트에서 한 번만 불러옴 */}
         <SpacesProvider>
-          <StatusBar style="dark" />
-          <RootNavigator />
+          <TodosProvider>
+            <StatusBar style="dark" />
+            <RootNavigator />
+          </TodosProvider>
         </SpacesProvider>
       </AuthProvider>
       </LanguageProvider>

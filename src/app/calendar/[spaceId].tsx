@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActionSheetIOS,
@@ -20,8 +20,11 @@ import { DayTimeline } from '../../components/calendar/DayTimeline';
 import { MonthGrid } from '../../components/calendar/MonthGrid';
 import { WeekStrip } from '../../components/calendar/WeekStrip';
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
+import { TodoModal } from '../../components/todos/TodoModal';
+import { TodoRow } from '../../components/todos/TodoRow';
+import { useTodos } from '../../hooks/useTodos';
 import { toDbTimes } from '../../lib/allDay';
-import { spaceDisplayName, useSpace } from '../../hooks/useSpaces';
+import { spaceDisplayName, useSpace, useSpaces } from '../../hooks/useSpaces';
 import { useEvents } from '../../hooks/useEvents';
 import { useToast } from '../../components/Toast';
 import { copyInviteCode, shareInviteCode } from '../../lib/invite';
@@ -39,14 +42,15 @@ import {
 import { eventsOnDay } from '../../lib/layoutEvents';
 import { useAuth } from '../../providers/AuthProvider';
 import { useI18n } from '../../providers/LanguageProvider';
-import type { CalendarEvent } from '../../types/database';
+import type { CalendarEvent, Todo } from '../../types/database';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
   UIManager.setLayoutAnimationEnabledExperimental(true);
 }
 
 export default function CalendarScreen() {
-  const { spaceId: spaceIdParam } = useLocalSearchParams<{ spaceId: string }>();
+  // todo: 홈에서 '일정으로 만들기'를 누르고 들어온 경우 그 할 일 id
+  const { spaceId: spaceIdParam, todo: todoParam } = useLocalSearchParams<{ spaceId: string; todo?: string }>();
   const { session } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
@@ -116,7 +120,46 @@ export default function CalendarScreen() {
     setIsMonthView(false);
   };
 
+  // ---------- 할 일 ----------
+  const { todos, deleteTodo, loaded: todosLoaded } = useTodos();
+  const { spaces } = useSpaces();
+  const [todoModal, setTodoModal] = useState<{ todo: Todo | null } | null>(null);
+  /** 일정으로 바꾸는 중인 할 일 (일정을 저장하면 지움) */
+  const [convertingTodo, setConvertingTodo] = useState<Todo | null>(null);
+  const dayTodos = useMemo(() => {
+    const key = toDateKey(selectedDate);
+    return todos
+      .filter((x) => x.space_id === spaceId && x.due_date === key)
+      .sort((a, b) => Number(a.done) - Number(b.done) || a.created_at.localeCompare(b.created_at));
+  }, [todos, spaceId, selectedDate]);
+
+  const startConvert = (todo: Todo) => {
+    setTodoModal(null);
+    setConvertingTodo(todo);
+    const day = todo.due_date ? fromDateKey(todo.due_date) : selectedDate;
+    const now = roundToQuarterHour(new Date());
+    const s = new Date(day);
+    s.setHours(now.getHours(), now.getMinutes(), 0, 0);
+    setModalStart(s);
+    // 할 일 모달이 닫히는 애니메이션 뒤에 열기
+    setTimeout(() => setModalVisible(true), 350);
+  };
+
+  // 홈에서 '일정으로 만들기'로 들어온 경우 바로 일정 입력창 열기 (한 번만)
+  const [handledTodoParam, setHandledTodoParam] = useState(false);
+  useEffect(() => {
+    if (handledTodoParam || !todoParam || !todosLoaded) return;
+    setHandledTodoParam(true);
+    const todo = todos.find((x) => x.id === todoParam);
+    if (todo) {
+      if (todo.due_date) selectDate(fromDateKey(todo.due_date));
+      startConvert(todo);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [todoParam, todosLoaded, todos, handledTodoParam]);
+
   const openAddModal = (start?: Date) => {
+    setConvertingTodo(null);
     if (start) {
       setModalStart(start);
     } else {
@@ -149,6 +192,29 @@ export default function CalendarScreen() {
       excluded_dates: [],
     });
     if (!isSameDay(v.start, selectedDate)) selectDate(v.start);
+    // 할 일을 일정으로 옮긴 거면 할 일은 지움
+    if (convertingTodo) {
+      const id = convertingTodo.id;
+      setConvertingTodo(null);
+      await deleteTodo(id).catch((e: unknown) => console.warn('[todos] could not remove converted todo:', e));
+    }
+  };
+
+  // + 버튼: 일정 또는 할 일
+  const openAddMenu = () => {
+    const addTodo = () => setTodoModal({ todo: null });
+    if (Platform.OS === 'ios') {
+      ActionSheetIOS.showActionSheetWithOptions(
+        { options: [t('newEvent'), t('addTodo'), t('cancel')], cancelButtonIndex: 2 },
+        (i) => (i === 0 ? openAddModal() : i === 1 ? addTodo() : undefined),
+      );
+    } else {
+      Alert.alert(t('addEvent'), undefined, [
+        { text: t('newEvent'), onPress: () => openAddModal() },
+        { text: t('addTodo'), onPress: addTodo },
+        { text: t('cancel'), style: 'cancel' },
+      ]);
+    }
   };
 
   // 일정 블록을 누르면 별도 상세 페이지로 이동
@@ -252,9 +318,24 @@ export default function CalendarScreen() {
             {loading ? (
               <ActivityIndicator size="small" />
             ) : (
-              <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? t('noEvents') : dayEvents.length === 1 ? t('oneEvent') : t('eventsCount', { n: dayEvents.length })}</Text>
+              <Text style={styles.dayBarCount}>
+                {dayEvents.length === 0 ? t('noEvents') : dayEvents.length === 1 ? t('oneEvent') : t('eventsCount', { n: dayEvents.length })}
+                {dayTodos.length > 0 ? ` · ${dayTodos.length === 1 ? t('oneTodo') : t('todosCount', { n: dayTodos.length })}` : ''}
+              </Text>
             )}
           </View>
+
+          {/* 그날 할 일: 체크박스로 (바로 체크 가능) */}
+          {dayTodos.length > 0 && (
+            <View style={styles.todoStrip}>
+              <Text style={styles.todoLabel}>{t('todos')}</Text>
+              <View style={styles.todoList}>
+                {dayTodos.map((todo) => (
+                  <TodoRow key={todo.id} todo={todo} spaces={spaces} compact onPress={(x) => setTodoModal({ todo: x })} />
+                ))}
+              </View>
+            </View>
+          )}
           {error && <Text style={styles.error}>{t('couldNotLoadEvents', { error })}</Text>}
 
           <DayTimeline
@@ -269,7 +350,7 @@ export default function CalendarScreen() {
 
       <Pressable
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
-        onPress={() => openAddModal()}
+        onPress={openAddMenu}
         accessibilityLabel={t('addEvent')}
       >
         <Ionicons name="add" size={32} color="#fff" />
@@ -280,12 +361,25 @@ export default function CalendarScreen() {
       <AddEventModal
         visible={modalVisible}
         initialStart={modalStart}
+        initialTitle={convertingTodo?.title}
         kind={kind}
         me={me}
         partner={partner}
         members={members}
-        onClose={() => setModalVisible(false)}
+        onClose={() => {
+          setModalVisible(false);
+          setConvertingTodo(null);
+        }}
         onSubmit={handleSubmit}
+      />
+
+      <TodoModal
+        visible={!!todoModal}
+        todo={todoModal?.todo ?? null}
+        defaultSpaceId={spaceId}
+        defaultDate={selectedDate}
+        onClose={() => setTodoModal(null)}
+        onConvert={startConvert}
       />
     </SafeAreaView>
   );
@@ -304,6 +398,15 @@ const styles = StyleSheet.create({
   },
   dayBarText: { fontSize: 15, fontWeight: '700', color: IOS.label },
   dayBarCount: { fontSize: 13, color: IOS.secondaryLabel },
+  todoStrip: {
+    flexDirection: 'row',
+    paddingVertical: 4,
+    paddingRight: 16,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: IOS.separator,
+  },
+  todoLabel: { width: 64, textAlign: 'right', paddingRight: 10, paddingTop: 6, fontSize: 11, color: IOS.secondaryLabel },
+  todoList: { flex: 1 },
   error: { color: IOS.red, fontSize: 12, paddingHorizontal: 16, paddingVertical: 4 },
   missingBack: { flexDirection: 'row', alignItems: 'center', paddingLeft: 8, height: 44 },
   missingBackText: { fontSize: 17, color: IOS.red, marginLeft: -2 },

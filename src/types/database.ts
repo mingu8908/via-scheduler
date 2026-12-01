@@ -71,6 +71,23 @@ export type Recurrence = 'daily' | 'weekly' | 'monthly';
 
 export type NewCalendarEvent = Omit<CalendarEvent, 'id' | 'series_id' | 'occurrence_key'>;
 
+/** 할 일. space_id 가 null 이면 '나만 보기' */
+export interface Todo {
+  id: string;
+  space_id: string | null;
+  creator_id: string;
+  title: string;
+  note: string | null;
+  /** 'YYYY-MM-DD'. 있으면 그날 캘린더에 표시 */
+  due_date: string | null;
+  /** 그룹 캘린더 담당자. null 이면 누구나 */
+  assignee_id: string | null;
+  done: boolean;
+  done_at: string | null;
+  done_by: string | null;
+  created_at: string;
+}
+
 export interface EventComment {
   id: string;
   event_id: string;

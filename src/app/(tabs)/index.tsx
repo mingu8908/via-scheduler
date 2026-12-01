@@ -6,6 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { formatDday } from '../../components/calendar/CalendarHeader';
 import { MemberAvatars } from '../../components/spaces/MemberAvatars';
+import { TodoSection } from '../../components/todos/TodoSection';
 import { ViaLogo } from '../../components/ViaLogo';
 import { spaceDisplayName, useSpaces, type SpaceInfo } from '../../hooks/useSpaces';
 import { getEventPalette, IOS } from '../../lib/colors';
@@ -87,6 +88,8 @@ export default function CalendarListScreen() {
             <Ionicons name="add" size={26} color="#fff" />
           </Pressable>
         </View>
+
+        <TodoSection />
 
         <Text style={styles.count}>
           {spaces.length === 1 ? t('oneCalendar') : t('calendarCount', { n: spaces.length })}
@@ -213,7 +216,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pressed: { opacity: 0.6 },
-  count: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 18, marginBottom: 8, marginLeft: 4 },
+  count: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 24, marginBottom: 8, marginLeft: 4 },
   card: { backgroundColor: IOS.background, borderRadius: 14, padding: 14, marginBottom: 12 },
   cardPressed: { opacity: 0.7 },
   cardTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
