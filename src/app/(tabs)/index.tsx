@@ -133,13 +133,20 @@ export default function CalendarScreen() {
       owner_type: v.ownerType,
       color_hex: colorForNewEvent(v.ownerType, me, partner),
       remind_minutes_before: v.remindMinutesBefore,
+      recurrence: v.recurrence,
+      recurrence_until: v.recurrenceUntil ? toDateKey(v.recurrenceUntil) : null,
+      excluded_dates: [],
     });
     if (!isSameDay(v.start, selectedDate)) selectDate(v.start);
   };
 
   // 일정 블록을 누르면 별도 상세 페이지로 이동
   const handlePressEvent = (ev: CalendarEvent) => {
-    router.push({ pathname: '/event/[id]', params: { id: ev.id } });
+    // 반복 일정의 회차면 원본 id + 회차 날짜로 이동
+    router.push({
+      pathname: '/event/[id]',
+      params: ev.series_id && ev.occurrence_key ? { id: ev.series_id, occ: ev.occurrence_key } : { id: ev.id },
+    });
   };
 
   const handleCopyInviteCode = async () => {

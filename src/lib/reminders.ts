@@ -2,10 +2,10 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 
 import type { CalendarEvent } from '../types/database';
-import { fromDbEvents } from './allDay';
 import { resolveViewerOwner } from './colors';
 import { formatMonthDayWeekday, formatTime } from './dates';
-import { supabase } from './supabase';
+import { fetchSpaceEvents } from './eventQueries';
+import { expandEvents } from './recurrence';
 
 /** 앞으로 며칠 안의 일정까지 알림을 예약할지 */
 const LOOKAHEAD_DAYS = 30;
@@ -16,9 +16,6 @@ const ALL_DAY_REMINDER_HOUR = 9;
 
 const REMINDER_KIND = 'event-reminder';
 const ANDROID_CHANNEL = 'reminders';
-
-const EVENT_COLUMNS =
-  'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before';
 
 // 앱을 보고 있을 때도 알림 배너를 띄움
 Notifications.setNotificationHandler({
@@ -110,22 +107,15 @@ async function doSync(spaceId: string, viewerId: string) {
 
   const now = new Date();
   const until = new Date(now.getTime() + LOOKAHEAD_DAYS * 24 * 60 * 60 * 1000);
-  const { data, error } = await supabase
-    .from('events')
-    .select(EVENT_COLUMNS)
-    .eq('space_id', spaceId)
-    .not('remind_minutes_before', 'is', null)
-    // 종일 일정(UTC 자정 저장)이 시간대 차이로 빠지지 않도록 하루 여유
-    .gte('end_time', new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString())
-    .lt('start_time', until.toISOString())
-    .order('start_time', { ascending: true });
+  const { data, error } = await fetchSpaceEvents(spaceId, now, until);
   if (error) {
-    console.warn('[reminders] failed to load events:', error.message);
+    console.warn('[reminders] failed to load events:', error);
     return;
   }
 
-  const upcoming = fromDbEvents(data as CalendarEvent[] | null)
-    .filter((e) => isMineOrTogether(e, viewerId))
+  // 반복 일정은 회차별로 펼쳐서 각각 알림 예약
+  const upcoming = expandEvents(data, now, until)
+    .filter((e) => e.remind_minutes_before !== null && isMineOrTogether(e, viewerId))
     .map((e) => ({ event: e, at: reminderTime(e) }))
     .filter((r): r is { event: CalendarEvent; at: Date } => r.at !== null && r.at.getTime() > now.getTime())
     .sort((a, b) => a.at.getTime() - b.at.getTime())
@@ -140,7 +130,7 @@ async function doSync(spaceId: string, viewerId: string) {
         title: event.title,
         body: reminderBody(event),
         sound: 'default',
-        data: { kind: REMINDER_KIND, eventId: event.id },
+        data: { kind: REMINDER_KIND, eventId: event.series_id ?? event.id, occurrence: event.occurrence_key ?? null },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DATE,
@@ -162,7 +152,11 @@ export async function cancelEventReminders() {
 }
 
 /** 알림을 눌렀을 때 열 일정 id */
-export function eventIdFromResponse(response: Notifications.NotificationResponse | null): string | null {
-  const data = response?.notification.request.content.data as { kind?: string; eventId?: string } | undefined;
-  return data?.kind === REMINDER_KIND && data.eventId ? data.eventId : null;
+export function eventIdFromResponse(
+  response: Notifications.NotificationResponse | null,
+): { id: string; occurrence: string | null } | null {
+  const data = response?.notification.request.content.data as
+    | { kind?: string; eventId?: string; occurrence?: string | null }
+    | undefined;
+  return data?.kind === REMINDER_KIND && data.eventId ? { id: data.eventId, occurrence: data.occurrence ?? null } : null;
 }

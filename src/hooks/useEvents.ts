@@ -1,14 +1,12 @@
 import type { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { supabase } from '../lib/supabase';
-import { fromDbEvent, fromDbEvents } from '../lib/allDay';
-import { DAY_MS } from '../lib/dates';
+import { fromDbEvent } from '../lib/allDay';
+import { EVENT_COLUMNS, fetchSpaceEvents } from '../lib/eventQueries';
+import { expandEvents } from '../lib/recurrence';
 import type { CalendarEvent, NewCalendarEvent } from '../types/database';
-
-const EVENT_COLUMNS =
-  'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before';
 
 function sortEvents(list: CalendarEvent[]): CalendarEvent[] {
   return [...list].sort(
@@ -17,6 +15,8 @@ function sortEvents(list: CalendarEvent[]): CalendarEvent[] {
 }
 
 function overlapsRange(e: CalendarEvent, from: Date, to: Date): boolean {
+  // 반복 일정은 범위 끝 전에 시작했으면 회차가 범위에 들어올 수 있음
+  if (e.recurrence) return new Date(e.start_time).getTime() < to.getTime();
   return new Date(e.start_time).getTime() < to.getTime() && new Date(e.end_time).getTime() >= from.getTime();
 }
 
@@ -25,6 +25,7 @@ function overlapsRange(e: CalendarEvent, from: Date, to: Date): boolean {
  * Supabase Realtime 으로 상대방의 추가/수정/삭제를 즉시 반영합니다.
  */
 export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Date) {
+  // 원본 일정 (반복 일정은 펼치기 전)
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -45,22 +46,12 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
       setLoading(false);
       return;
     }
-    // 종일 일정은 UTC 자정으로 저장되므로 시간대 차이만큼 하루씩 넉넉하게 조회
-    const from = new Date(fromMs - DAY_MS).toISOString();
-    const to = new Date(toMs + DAY_MS).toISOString();
-    const { data, error: err } = await supabase
-      .from('events')
-      .select(EVENT_COLUMNS)
-      .eq('space_id', spaceId)
-      .lt('start_time', to) // 범위 끝 전에 시작하고
-      .gte('end_time', from) // 범위 시작 이후에 끝나는 일정 = 겹치는 일정
-      .order('start_time', { ascending: true });
-
+    const { data, error: err } = await fetchSpaceEvents(spaceId, new Date(fromMs), new Date(toMs));
     if (err) {
-      setError(err.message);
+      setError(err);
     } else {
       setError(null);
-      setEvents(sortEvents(fromDbEvents(data as CalendarEvent[] | null)));
+      setEvents(sortEvents(data));
     }
     setLoading(false);
   }, [spaceId, fromMs, toMs]);
@@ -145,5 +136,8 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
     setEvents((prev) => prev.filter((e) => e.id !== id));
   }, []);
 
-  return { events, loading, error, refetch: fetchEvents, addEvent, deleteEvent };
+  // 화면에는 반복 일정을 회차별로 펼쳐서 전달 (회차 id 는 '원본id@YYYY-MM-DD')
+  const expanded = useMemo(() => expandEvents(events, new Date(fromMs), new Date(toMs)), [events, fromMs, toMs]);
+
+  return { events: expanded, loading, error, refetch: fetchEvents, addEvent, deleteEvent };
 }

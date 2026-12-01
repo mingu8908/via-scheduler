@@ -16,8 +16,9 @@ import {
 } from 'react-native';
 
 import { BOTH_COLOR, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
-import { addDays, startOfDay } from '../../lib/dates';
-import type { OwnerType, Profile } from '../../types/database';
+import { addDays, addMonths, startOfDay } from '../../lib/dates';
+import { RECURRENCE_OPTIONS } from '../../lib/recurrence';
+import type { OwnerType, Profile, Recurrence } from '../../types/database';
 
 export interface EventFormValues {
   title: string;
@@ -28,6 +29,9 @@ export interface EventFormValues {
   isAllDay: boolean;
   ownerType: OwnerType;
   remindMinutesBefore: number | null;
+  recurrence: Recurrence | null;
+  /** 반복 마지막 날 (포함). null 이면 끝없음 */
+  recurrenceUntil: Date | null;
 }
 
 interface Props {
@@ -61,6 +65,8 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
   const [end, setEnd] = useState(new Date(initialStart.getTime() + HOUR_MS));
   const [ownerType, setOwnerType] = useState<OwnerType>('me');
   const [remind, setRemind] = useState<number | null>(10);
+  const [recurrence, setRecurrence] = useState<Recurrence | null>(null);
+  const [until, setUntil] = useState<Date | null>(null);
   const [saving, setSaving] = useState(false);
 
   // 모달이 열릴 때마다 폼 초기화 (수정 모드면 기존 값으로)
@@ -76,6 +82,8 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       setEnd(initialValues.isAllDay ? addDays(initialValues.end, -1) : initialValues.end);
       setOwnerType(initialValues.ownerType);
       setRemind(initialValues.remindMinutesBefore);
+      setRecurrence(initialValues.recurrence);
+      setUntil(initialValues.recurrenceUntil);
     } else {
       setTitle('');
       setLocation('');
@@ -85,6 +93,8 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       setEnd(new Date(initialStart.getTime() + HOUR_MS));
       setOwnerType('me');
       setRemind(10);
+      setRecurrence(null);
+      setUntil(null);
     }
     setSaving(false);
   }, [visible, initialStart, initialValues]);
@@ -125,6 +135,10 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       Alert.alert('End time must be after start time');
       return;
     }
+    if (recurrence && until && startOfDay(until).getTime() < startOfDay(start).getTime()) {
+      Alert.alert('End Repeat must be on or after the start date');
+      return;
+    }
 
     setSaving(true);
     try {
@@ -137,6 +151,8 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
         isAllDay,
         ownerType,
         remindMinutesBefore: remind,
+        recurrence,
+        recurrenceUntil: recurrence && until ? startOfDay(until) : null,
       });
       onClose();
     } catch (e) {
@@ -218,6 +234,50 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
                 />
               </View>
             </View>
+
+            {/* 반복 */}
+            <Text style={styles.groupHeader}>REPEAT</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.remindRow}>
+              {RECURRENCE_OPTIONS.map((opt) => {
+                const selected = recurrence === opt.value;
+                return (
+                  <Pressable
+                    key={opt.label}
+                    onPress={() => setRecurrence(opt.value)}
+                    style={[styles.remindChip, selected && styles.remindChipActive]}
+                  >
+                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{opt.label}</Text>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+            {recurrence && (
+              <View style={[styles.group, styles.untilGroup]}>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>End Repeat</Text>
+                  <Switch
+                    value={!!until}
+                    onValueChange={(on) => setUntil(on ? addMonths(startOfDay(start), 3) : null)}
+                  />
+                </View>
+                {until && (
+                  <>
+                    <View style={styles.separator} />
+                    <View style={styles.row}>
+                      <Text style={styles.rowLabel}>Last Day</Text>
+                      <DateTimePicker
+                        value={until}
+                        mode="date"
+                        display="compact"
+                        minimumDate={startOfDay(start)}
+                        locale="en-US"
+                        onChange={(_: DateTimePickerEvent, d?: Date) => d && setUntil(d)}
+                      />
+                    </View>
+                  </>
+                )}
+              </View>
+            )}
 
             {/* 누구의 일정? */}
             <Text style={styles.groupHeader}>WHOSE EVENT?</Text>
@@ -304,6 +364,7 @@ const styles = StyleSheet.create({
   group: { backgroundColor: IOS.background, borderRadius: 12, marginTop: 20, overflow: 'hidden' },
   timeGroup: { marginTop: 28 },
   groupAfterHeader: { marginTop: 0 },
+  untilGroup: { marginTop: 10 },
   groupHeader: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 24, marginBottom: 8, marginLeft: 4 },
   textRow: { minHeight: 46, paddingHorizontal: 16, fontSize: 17, color: IOS.label },
   memo: { minHeight: 100, paddingTop: 12 },

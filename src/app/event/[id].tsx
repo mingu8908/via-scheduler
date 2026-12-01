@@ -27,15 +27,15 @@ import {
   IOS,
   resolveViewerOwner,
 } from '../../lib/colors';
-import { addDays, formatMonthDayWeekday, formatRelative, formatTime, isSameDay } from '../../lib/dates';
+import { addDays, formatLongDate, formatMonthDayWeekday, formatRelative, formatTime, fromDateKey, isSameDay, toDateKey } from '../../lib/dates';
+import { EVENT_COLUMNS } from '../../lib/eventQueries';
+import { occurrenceOf, recurrenceLabel } from '../../lib/recurrence';
 import { fromDbEvent, toDbTimes } from '../../lib/allDay';
 import { deviceTimeZone, formatRangeInZone, hasTimeDifference } from '../../lib/timeZones';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import type { CalendarEvent, EventComment, OwnerType } from '../../types/database';
 
-const EVENT_COLUMNS =
-  'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before';
 
 function formatAlert(minutes: number | null, isAllDay = false): string {
   if (minutes === null) return 'None';
@@ -68,7 +68,8 @@ function flipOwner(owner: OwnerType): OwnerType {
 
 /** 일정 상세 페이지 (캘린더에서 일정 블록을 누르면 열림) */
 export default function EventDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // occ: 반복 일정에서 누른 회차 날짜 'YYYY-MM-DD'
+  const { id, occ } = useLocalSearchParams<{ id: string; occ?: string }>();
   const router = useRouter();
   const { session } = useAuth();
   const { me, partner } = useCouple();
@@ -112,24 +113,45 @@ export default function EventDetailScreen() {
     };
   }, [id]);
 
+  const deleteAll = async () => {
+    if (!event) return;
+    setDeleting(true);
+    const { error } = await supabase.from('events').delete().eq('id', event.id);
+    setDeleting(false);
+    if (error) {
+      Alert.alert('Could not delete', error.message);
+      return;
+    }
+    router.back();
+  };
+
+  /** 반복 일정에서 이 회차만 삭제 (excluded_dates 에 날짜 추가) */
+  const deleteThisOnly = async () => {
+    if (!event || !occ) return;
+    setDeleting(true);
+    const excluded = Array.from(new Set([...(event.excluded_dates ?? []), occ]));
+    const { error } = await supabase.from('events').update({ excluded_dates: excluded }).eq('id', event.id);
+    setDeleting(false);
+    if (error) {
+      Alert.alert('Could not delete', error.message);
+      return;
+    }
+    router.back();
+  };
+
   const confirmDelete = () => {
     if (!event) return;
+    if (event.recurrence && occ) {
+      Alert.alert('This is a repeating event.', "It will also be removed from your partner's calendar.", [
+        { text: 'Delete This Event Only', style: 'destructive', onPress: deleteThisOnly },
+        { text: 'Delete All Events', style: 'destructive', onPress: deleteAll },
+        { text: 'Cancel', style: 'cancel' },
+      ]);
+      return;
+    }
     Alert.alert('Delete this event?', "It will also be removed from your partner's calendar.", [
       { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Delete Event',
-        style: 'destructive',
-        onPress: async () => {
-          setDeleting(true);
-          const { error } = await supabase.from('events').delete().eq('id', event.id);
-          setDeleting(false);
-          if (error) {
-            Alert.alert('Could not delete', error.message);
-            return;
-          }
-          router.back();
-        },
-      },
+      { text: 'Delete Event', style: 'destructive', onPress: deleteAll },
     ]);
   };
 
@@ -150,6 +172,8 @@ export default function EventDetailScreen() {
           return v === 'mine' ? 'me' : v === 'partner' ? 'partner' : 'both';
         })(),
         remindMinutesBefore: event.remind_minutes_before,
+        recurrence: event.recurrence,
+        recurrenceUntil: event.recurrence_until ? fromDateKey(event.recurrence_until) : null,
       }
     : null;
 
@@ -170,6 +194,8 @@ export default function EventDetailScreen() {
         owner_type: ownerForCreator,
         color_hex: colorForNewEvent(ownerForCreator, creatorProfile, otherProfile),
         remind_minutes_before: v.remindMinutesBefore,
+        recurrence: v.recurrence,
+        recurrence_until: v.recurrenceUntil ? toDateKey(v.recurrenceUntil) : null,
       })
       .eq('id', event.id)
       .select(EVENT_COLUMNS)
@@ -259,8 +285,10 @@ export default function EventDetailScreen() {
   }
 
   const palette = getEventPalette(event, userId, me, partner);
-  const start = new Date(event.start_time);
-  const end = new Date(event.end_time);
+  // 반복 일정이면 누른 회차의 날짜로 보여 줌 (수정은 반복 전체에 적용)
+  const shown = occurrenceOf(event, occ);
+  const start = new Date(shown.start_time);
+  const end = new Date(shown.end_time);
   const ownerLabel =
     palette.owner === 'both'
       ? 'Together'
@@ -327,6 +355,20 @@ export default function EventDetailScreen() {
             )}
             <View style={styles.separator} />
             <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before, event.is_all_day)} />
+            {event.recurrence && (
+              <>
+                <View style={styles.separator} />
+                <InfoRow
+                  icon="repeat-outline"
+                  label={`Repeats ${recurrenceLabel(event.recurrence).toLowerCase()}`}
+                  sub={
+                    event.recurrence_until
+                      ? `Until ${formatLongDate(fromDateKey(event.recurrence_until))}`
+                      : 'No end date'
+                  }
+                />
+              </>
+            )}
           </View>
 
           {/* 메모 */}

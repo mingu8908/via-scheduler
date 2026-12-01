@@ -72,7 +72,12 @@ export function useReminderSync(ready: boolean) {
     const key = `${lastResponse.notification.request.identifier}:${lastResponse.notification.date}`;
     if (handledRef.current === key) return;
     handledRef.current = key;
-    const eventId = eventIdFromResponse(lastResponse);
-    if (eventId) router.push({ pathname: '/event/[id]', params: { id: eventId } });
+    const target = eventIdFromResponse(lastResponse);
+    if (target) {
+      router.push({
+        pathname: '/event/[id]',
+        params: target.occurrence ? { id: target.id, occ: target.occurrence } : { id: target.id },
+      });
+    }
   }, [ready, lastResponse, router]);
 }

@@ -30,9 +30,21 @@ export interface CalendarEvent {
   owner_type: OwnerType;
   color_hex: string | null;
   remind_minutes_before: number | null;
+  /** 반복: 매일/매주/매달. null 이면 반복 없음 */
+  recurrence: Recurrence | null;
+  /** 반복 마지막 날 'YYYY-MM-DD' (포함). null 이면 끝없음 */
+  recurrence_until: string | null;
+  /** 반복 중 삭제한 날짜들 'YYYY-MM-DD' */
+  excluded_dates: string[] | null;
+  /** (앱 전용) 반복 일정을 펼친 한 회차일 때 원본 일정 id */
+  series_id?: string;
+  /** (앱 전용) 펼친 회차의 날짜 'YYYY-MM-DD' */
+  occurrence_key?: string;
 }
 
-export type NewCalendarEvent = Omit<CalendarEvent, 'id'>;
+export type Recurrence = 'daily' | 'weekly' | 'monthly';
+
+export type NewCalendarEvent = Omit<CalendarEvent, 'id' | 'series_id' | 'occurrence_key'>;
 
 export interface EventComment {
   id: string;
