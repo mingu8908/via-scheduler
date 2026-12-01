@@ -20,6 +20,7 @@ import { DayTimeline } from '../../components/calendar/DayTimeline';
 import { MonthGrid } from '../../components/calendar/MonthGrid';
 import { WeekStrip } from '../../components/calendar/WeekStrip';
 import { AddEventModal, type EventFormValues } from '../../components/events/AddEventModal';
+import { toDbTimes } from '../../lib/allDay';
 import { useCouple } from '../../hooks/useCouple';
 import { useEvents } from '../../hooks/useEvents';
 import { useToast } from '../../components/Toast';
@@ -127,8 +128,7 @@ export default function CalendarScreen() {
       title: v.title,
       description: v.description,
       location: v.location,
-      start_time: v.start.toISOString(),
-      end_time: v.end.toISOString(),
+      ...toDbTimes(v.start, v.end, v.isAllDay),
       is_all_day: v.isAllDay,
       owner_type: v.ownerType,
       color_hex: colorForNewEvent(v.ownerType, me, partner),

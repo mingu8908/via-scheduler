@@ -28,6 +28,7 @@ import {
   resolveViewerOwner,
 } from '../../lib/colors';
 import { addDays, formatMonthDayWeekday, formatRelative, formatTime, isSameDay } from '../../lib/dates';
+import { fromDbEvent, toDbTimes } from '../../lib/allDay';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import type { CalendarEvent, EventComment, OwnerType } from '../../types/database';
@@ -35,8 +36,14 @@ import type { CalendarEvent, EventComment, OwnerType } from '../../types/databas
 const EVENT_COLUMNS =
   'id, space_id, creator_id, title, description, location, start_time, end_time, is_all_day, owner_type, color_hex, remind_minutes_before';
 
-function formatAlert(minutes: number | null): string {
+function formatAlert(minutes: number | null, isAllDay = false): string {
   if (minutes === null) return 'None';
+  if (isAllDay) {
+    // 종일 일정 알림은 당일 오전 9시 기준
+    const at = new Date(2000, 0, 1, 9, 0);
+    at.setMinutes(at.getMinutes() - minutes);
+    return `${formatTime(at)} on the day`;
+  }
   if (minutes === 0) return 'At time of event';
   if (minutes % 60 === 0) return `${minutes / 60} hour${minutes === 60 ? '' : 's'} before`;
   return `${minutes} minutes before`;
@@ -79,7 +86,7 @@ export default function EventDetailScreen() {
     if (!id) return;
     const { data, error } = await supabase.from('events').select(EVENT_COLUMNS).eq('id', id).maybeSingle();
     if (error) console.warn('[event] failed to load:', error.message);
-    setEvent((data as CalendarEvent | null) ?? null);
+    setEvent(data ? fromDbEvent(data as CalendarEvent) : null);
     setLoading(false);
   }, [id]);
 
@@ -93,7 +100,7 @@ export default function EventDetailScreen() {
     const channel = supabase
       .channel(`event:${id}:${Math.random().toString(36).slice(2, 8)}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'events', filter: `id=eq.${id}` }, (p) =>
-        setEvent(p.new as CalendarEvent),
+        setEvent(fromDbEvent(p.new as CalendarEvent)),
       )
       .on('postgres_changes', { event: 'DELETE', schema: 'public', table: 'events' }, (p) => {
         if ((p.old as Partial<CalendarEvent>).id === id) setEvent(null);
@@ -157,8 +164,7 @@ export default function EventDetailScreen() {
         title: v.title,
         description: v.description,
         location: v.location,
-        start_time: v.start.toISOString(),
-        end_time: v.end.toISOString(),
+        ...toDbTimes(v.start, v.end, v.isAllDay),
         is_all_day: v.isAllDay,
         owner_type: ownerForCreator,
         color_hex: colorForNewEvent(ownerForCreator, creatorProfile, otherProfile),
@@ -168,7 +174,7 @@ export default function EventDetailScreen() {
       .select(EVENT_COLUMNS)
       .single();
     if (error) throw error;
-    setEvent(data as CalendarEvent);
+    setEvent(fromDbEvent(data as CalendarEvent));
   };
 
   // ---------- 댓글 ----------
@@ -310,7 +316,7 @@ export default function EventDetailScreen() {
               </>
             )}
             <View style={styles.separator} />
-            <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before)} />
+            <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before, event.is_all_day)} />
           </View>
 
           {/* 메모 */}

@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import { supabase } from '../lib/supabase';
+import { fromDbEvent, fromDbEvents } from '../lib/allDay';
+import { DAY_MS } from '../lib/dates';
 import type { CalendarEvent, NewCalendarEvent } from '../types/database';
 
 const EVENT_COLUMNS =
@@ -43,8 +45,9 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
       setLoading(false);
       return;
     }
-    const from = new Date(fromMs).toISOString();
-    const to = new Date(toMs).toISOString();
+    // 종일 일정은 UTC 자정으로 저장되므로 시간대 차이만큼 하루씩 넉넉하게 조회
+    const from = new Date(fromMs - DAY_MS).toISOString();
+    const to = new Date(toMs + DAY_MS).toISOString();
     const { data, error: err } = await supabase
       .from('events')
       .select(EVENT_COLUMNS)
@@ -57,7 +60,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
       setError(err.message);
     } else {
       setError(null);
-      setEvents(sortEvents((data as CalendarEvent[] | null) ?? []));
+      setEvents(sortEvents(fromDbEvents(data as CalendarEvent[] | null)));
     }
     setLoading(false);
   }, [spaceId, fromMs, toMs]);
@@ -89,7 +92,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
         return;
       }
 
-      const row = payload.new as CalendarEvent;
+      const row = fromDbEvent(payload.new as CalendarEvent);
       if (row.space_id !== spaceId) return;
 
       setEvents((prev) => {
@@ -127,7 +130,7 @@ export function useEvents(spaceId: string | null, rangeStart: Date, rangeEnd: Da
   const addEvent = useCallback(async (input: NewCalendarEvent): Promise<CalendarEvent> => {
     const { data, error: err } = await supabase.from('events').insert(input).select(EVENT_COLUMNS).single();
     if (err) throw err;
-    const row = data as CalendarEvent;
+    const row = fromDbEvent(data as CalendarEvent);
     const { from, to } = rangeRef.current;
     setEvents((prev) => {
       const without = prev.filter((e) => e.id !== row.id);
