@@ -12,6 +12,7 @@ import { useChosenSpace } from '../../hooks/useChosenSpace';
 import { useDailyNotice } from '../../hooks/useDailyNotice';
 import { useDailyPhotos } from '../../hooks/useDailyPhotos';
 import { IOS } from '../../lib/colors';
+import { thumbPathOf } from '../../lib/dailyPhotos';
 import {
   addDays,
   addMonths,
@@ -187,7 +188,7 @@ function TodaySlot({
     <View style={wide ? styles.slotWide : styles.slotGrid}>
       {photo ? (
         <Pressable onPress={() => onOpen(photo)}>
-          <PhotoImage path={photo.photo_path} style={styles.slotPhoto} />
+          <PhotoImage path={thumbPathOf(photo)} style={styles.slotPhoto} />
         </Pressable>
       ) : isMe ? (
         <Pressable onPress={onAdd} style={({ pressed }) => [styles.slotEmpty, { borderColor: member.color_hex }, pressed && styles.pressed]}>
@@ -240,7 +241,7 @@ function DayCell({
         <View style={[StyleSheet.absoluteFill, styles.cellTiles, grid2x2 && styles.cellTilesWrap]}>
           {tiles.map((p, i) =>
             p ? (
-              <PhotoImage key={p.id} path={p.photo_path} style={grid2x2 ? styles.tileQuarter : styles.tileHalf} />
+              <PhotoImage key={p.id} path={thumbPathOf(p)} style={grid2x2 ? styles.tileQuarter : styles.tileHalf} />
             ) : (
               <View key={`empty-${i}`} style={[grid2x2 ? styles.tileQuarter : styles.tileHalf, styles.tileEmpty]} />
             ),

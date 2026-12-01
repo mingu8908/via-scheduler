@@ -106,6 +106,8 @@ export interface DailyPhoto {
   caption: string | null;
   /** Storage 'daily-photos' 버킷 안의 경로 */
   photo_path: string;
+  /** 작은 썸네일 경로 (예전 사진은 null → 원본 사용) */
+  thumb_path: string | null;
   width: number | null;
   height: number | null;
   /** 올릴 때 있던 곳의 시간대 */

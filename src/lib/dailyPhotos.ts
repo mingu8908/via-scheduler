@@ -9,6 +9,8 @@ import { deviceTimeZone } from './timeZones';
 export const DAILY_BUCKET = 'daily-photos';
 /** 올리기 전에 긴 변을 이 크기로 줄임 (용량 절약) */
 const MAX_SIDE = 1600;
+/** 달력/오늘 카드용 썸네일 긴 변 */
+const THUMB_SIDE = 480;
 /** 사진 주소(서명된 URL) 유효 시간 */
 const SIGNED_URL_SECONDS = 60 * 60;
 
@@ -38,13 +40,17 @@ export async function pickPhoto(source: 'camera' | 'library'): Promise<PickResul
 }
 
 /** 사진 크기를 줄이고 JPEG(base64)로 */
-async function prepareJpeg(photo: PickedPhoto): Promise<{ base64: string; width: number; height: number }> {
+async function prepareJpeg(
+  photo: PickedPhoto,
+  maxSide: number,
+  compress: number,
+): Promise<{ base64: string; width: number; height: number }> {
   const ctx = ImageManipulator.manipulate(photo.uri);
-  if (Math.max(photo.width, photo.height) > MAX_SIDE) {
-    ctx.resize(photo.width >= photo.height ? { width: MAX_SIDE } : { height: MAX_SIDE });
+  if (Math.max(photo.width, photo.height) > maxSide) {
+    ctx.resize(photo.width >= photo.height ? { width: maxSide } : { height: maxSide });
   }
   const image = await ctx.renderAsync();
-  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress: 0.8, base64: true });
+  const saved = await image.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
   if (!saved.base64) throw new Error('Could not read the photo');
   return { base64: saved.base64, width: saved.width, height: saved.height };
 }
@@ -83,27 +89,40 @@ interface SaveInput {
 /** 오늘의 사진 올리기 / 바꾸기 */
 export async function saveDailyPhoto({ spaceId, userId, date, existing, photo, caption }: SaveInput): Promise<DailyPhoto> {
   let path = existing?.photo_path ?? null;
+  let thumbPath = existing?.thumb_path ?? null;
   let width = existing?.width ?? null;
   let height = existing?.height ?? null;
-  let uploaded: string | null = null;
-
-  if (photo) {
-    const jpeg = await prepareJpeg(photo);
-    const name = `${date}-${Math.random().toString(36).slice(2, 10)}.jpg`;
-    uploaded = `${spaceId}/${userId}/${name}`;
+  const uploaded: string[] = [];
+  const upload = async (target: string, base64: string) => {
     const { error } = await supabase.storage
       .from(DAILY_BUCKET)
-      .upload(uploaded, base64ToBytes(jpeg.base64), { contentType: 'image/jpeg', upsert: false });
+      .upload(target, base64ToBytes(base64), { contentType: 'image/jpeg', upsert: false });
     if (error) throw error;
-    path = uploaded;
-    width = jpeg.width;
-    height = jpeg.height;
+    uploaded.push(target);
+  };
+
+  if (photo) {
+    const base = `${spaceId}/${userId}/${date}-${Math.random().toString(36).slice(2, 10)}`;
+    try {
+      const full = await prepareJpeg(photo, MAX_SIDE, 0.8);
+      await upload(`${base}.jpg`, full.base64);
+      const thumb = await prepareJpeg(photo, THUMB_SIDE, 0.7);
+      await upload(`${base}-thumb.jpg`, thumb.base64);
+      path = `${base}.jpg`;
+      thumbPath = `${base}-thumb.jpg`;
+      width = full.width;
+      height = full.height;
+    } catch (e) {
+      if (uploaded.length) void supabase.storage.from(DAILY_BUCKET).remove(uploaded);
+      throw e;
+    }
   }
   if (!path) throw new Error('No photo');
 
   const fields = {
     caption: caption.trim() || null,
     photo_path: path,
+    thumb_path: thumbPath,
     width,
     height,
     time_zone: deviceTimeZone(),
@@ -117,11 +136,11 @@ export async function saveDailyPhoto({ spaceId, userId, date, existing, photo, c
   const { data, error } = await query.select('*').single();
   if (error) {
     // 방금 올린 파일은 지움
-    if (uploaded) void supabase.storage.from(DAILY_BUCKET).remove([uploaded]);
+    if (uploaded.length) void supabase.storage.from(DAILY_BUCKET).remove(uploaded);
     throw error;
   }
-  // 사진을 바꿨으면 예전 파일 지움
-  if (uploaded && existing?.photo_path) void supabase.storage.from(DAILY_BUCKET).remove([existing.photo_path]);
+  // 사진을 바꿨으면 예전 파일(원본 + 썸네일) 지움
+  if (photo && existing) void supabase.storage.from(DAILY_BUCKET).remove(filesOf(existing));
   return data as DailyPhoto;
 }
 
@@ -129,7 +148,16 @@ export async function saveDailyPhoto({ spaceId, userId, date, existing, photo, c
 export async function deleteDailyPhoto(photo: DailyPhoto): Promise<void> {
   const { error } = await supabase.from('daily_photos').delete().eq('id', photo.id);
   if (error) throw error;
-  void supabase.storage.from(DAILY_BUCKET).remove([photo.photo_path]);
+  void supabase.storage.from(DAILY_BUCKET).remove(filesOf(photo));
+}
+
+function filesOf(photo: DailyPhoto): string[] {
+  return photo.thumb_path ? [photo.photo_path, photo.thumb_path] : [photo.photo_path];
+}
+
+/** 작은 칸에 쓸 경로 (썸네일이 없는 예전 사진은 원본) */
+export function thumbPathOf(photo: DailyPhoto): string {
+  return photo.thumb_path ?? photo.photo_path;
 }
 
 // ---------- 사진 주소 (비공개 버킷이라 서명된 URL 사용) ----------
