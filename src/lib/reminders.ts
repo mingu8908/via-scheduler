@@ -10,13 +10,13 @@ import { expandEvents } from './recurrence';
 
 /** 앞으로 며칠 안의 일정까지 알림을 예약할지 */
 const LOOKAHEAD_DAYS = 30;
-/** iOS 는 앱당 예약 알림을 64개까지만 보관하므로 여유 있게 제한 */
-const MAX_SCHEDULED = 60;
+/** iOS 는 앱당 예약 알림을 64개까지만 보관하므로 여유 있게 제한 (하루 한 장 알림 7개 자리 남김) */
+const MAX_SCHEDULED = 54;
 /** 종일 일정 알림 기준 시각 (애플 캘린더처럼 당일 오전 9시) */
 const ALL_DAY_REMINDER_HOUR = 9;
 
 const REMINDER_KIND = 'event-reminder';
-const ANDROID_CHANNEL = 'reminders';
+export const ANDROID_CHANNEL = 'reminders';
 
 // 앱을 보고 있을 때도 알림 배너를 띄움
 Notifications.setNotificationHandler({
@@ -76,7 +76,7 @@ function isMineOrTogether(event: CalendarEvent, viewerId: string): boolean {
   return resolveViewerOwner(event, viewerId) !== 'partner';
 }
 
-async function ensureAndroidChannel() {
+export async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
     name: t('remindersChannel'),

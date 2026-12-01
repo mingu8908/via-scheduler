@@ -22,6 +22,13 @@ export default function TabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="daily"
+        options={{
+          title: t('dailyTab'),
+          tabBarIcon: ({ color, size }) => <Ionicons name="images-outline" color={color} size={size} />,
+        }}
+      />
+      <Tabs.Screen
         name="settings"
         options={{
           title: t('settings'),

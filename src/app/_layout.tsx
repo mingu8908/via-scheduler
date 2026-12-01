@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { useDailyReminderSync } from '../hooks/useDailyReminderSync';
 import { useReminderSync } from '../hooks/useReminderSync';
 import { SpacesProvider, useSpaces } from '../hooks/useSpaces';
 import { TodosProvider } from '../hooks/useTodos';
@@ -44,8 +45,9 @@ function RootNavigator() {
   // 일정 알림 예약 + 알림 탭 처리 (메인 화면에 들어온 뒤에만 이동)
   const first = segments[0] as string | undefined;
   const inMainApp =
-    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings' || first === 'todos');
+    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings' || first === 'todos' || first === 'daily');
   useReminderSync(!waiting && inMainApp);
+  useDailyReminderSync(!waiting && inMainApp);
 
   return (
     <View style={styles.flex}>
@@ -59,6 +61,7 @@ function RootNavigator() {
         <Stack.Screen name="new-calendar" options={{ presentation: 'modal' }} />
         <Stack.Screen name="join-calendar" options={{ presentation: 'modal' }} />
         <Stack.Screen name="todos" />
+        <Stack.Screen name="daily/[spaceId]" />
       </Stack>
       {waiting && (
         <View style={styles.splash}>

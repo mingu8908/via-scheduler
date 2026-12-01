@@ -42,6 +42,19 @@ function partsInZone(date: Date, timeZone: string): ZonedParts | null {
   }
 }
 
+/** 그 시간대 기준 날짜 'YYYY-MM-DD'. 시간대를 모르면 null */
+export function dateKeyInZone(date: Date, timeZone: string): string | null {
+  const p = partsInZone(date, timeZone);
+  if (!p) return null;
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
+/** 'America/New_York' → 'New York' */
+export function zoneCityName(timeZone: string): string {
+  const last = timeZone.split('/').pop() ?? timeZone;
+  return last.replace(/_/g, ' ');
+}
+
 /** 해당 시간대의 UTC 대비 차이 (분). 예: 뉴욕 겨울 -300 */
 export function zoneOffsetMinutes(timeZone: string, at: Date = new Date()): number | null {
   const p = partsInZone(at, timeZone);

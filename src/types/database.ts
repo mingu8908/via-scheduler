@@ -95,3 +95,21 @@ export interface EventComment {
   content: string;
   created_at: string;
 }
+
+/** 하루 한 장: 캘린더마다, 사람마다, 하루에 한 장 */
+export interface DailyPhoto {
+  id: string;
+  space_id: string;
+  user_id: string;
+  /** 'YYYY-MM-DD', 올린 사람이 있는 곳 기준 */
+  local_date: string;
+  caption: string | null;
+  /** Storage 'daily-photos' 버킷 안의 경로 */
+  photo_path: string;
+  width: number | null;
+  height: number | null;
+  /** 올릴 때 있던 곳의 시간대 */
+  time_zone: string | null;
+  created_at: string;
+  updated_at: string;
+}
