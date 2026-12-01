@@ -1,7 +1,7 @@
 import DateTimePicker, { type DateTimePickerEvent } from '@react-native-community/datetimepicker';
 import { useEffect, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { useToast } from '../../components/Toast';
@@ -9,6 +9,7 @@ import { useCouple } from '../../hooks/useCouple';
 import { copyInviteCode, shareInviteCode } from '../../lib/invite';
 import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
 import { fromDateKey, getDdayCount, toDateKey } from '../../lib/dates';
+import { ensureReminderPermission, getReminderPermission, syncReminders, type ReminderPermission } from '../../lib/reminders';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 
@@ -47,6 +48,29 @@ export default function SettingsScreen() {
   };
 
   const { toast, showToast } = useToast();
+
+  // 알림 권한 상태 (설정 앱에서 바꾸고 돌아와도 갱신)
+  const [reminderPermission, setReminderPermission] = useState<ReminderPermission | null>(null);
+  useEffect(() => {
+    const check = () => getReminderPermission().then(setReminderPermission);
+    check();
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && check());
+    return () => sub.remove();
+  }, []);
+
+  const onPressReminders = async () => {
+    if (reminderPermission === 'granted') return;
+    if (reminderPermission === 'denied') {
+      Linking.openSettings();
+      return;
+    }
+    const status = await ensureReminderPermission();
+    setReminderPermission(status);
+    if (status === 'granted' && space && session) await syncReminders(space.id, session.user.id);
+  };
+
+  const reminderValue =
+    reminderPermission === 'granted' ? 'On' : reminderPermission === 'denied' ? 'Off · Open Settings' : 'Turn On';
 
   const copyCode = async () => {
     if (!space) return;
@@ -101,6 +125,27 @@ export default function SettingsScreen() {
           <Row label="Today is" value={`D+${getDdayCount(anniversary)}`} valueStyle={styles.dday} />
         </View>
         <Text style={styles.footer}>Changing this updates the D-day for both of you.</Text>
+
+        <Text style={styles.header}>NOTIFICATIONS</Text>
+        <View style={styles.group}>
+          <Pressable
+            onPress={onPressReminders}
+            disabled={reminderPermission === 'granted'}
+            style={({ pressed }) => [styles.row, pressed && styles.pressed]}
+          >
+            <Text style={styles.rowLabel}>Event Reminders</Text>
+            <View style={styles.rowRight}>
+              <Text style={[styles.rowValue, reminderPermission !== 'granted' && styles.linkText]}>{reminderValue}</Text>
+              {reminderPermission !== 'granted' && (
+                <Ionicons name="chevron-forward" size={16} color={IOS.secondaryLabel} style={styles.copyIcon} />
+              )}
+            </View>
+          </Pressable>
+        </View>
+        <Text style={styles.footer}>
+          You get alerts for your events and Together events, based on each event's Alert setting.{' '}
+          {partner?.nickname || 'Your partner'}'s own events don't alert you.
+        </Text>
 
         <Text style={styles.header}>INVITE</Text>
         <View style={styles.group}>

@@ -5,6 +5,7 @@ import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { CoupleProvider } from '../hooks/useCouple';
+import { useReminderSync } from '../hooks/useReminderSync';
 import { IOS } from '../lib/colors';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
 
@@ -31,6 +32,11 @@ function RootNavigator() {
       router.replace('/(tabs)');
     }
   }, [initializing, session, profile?.space_id, segments, router]);
+
+  // 일정 알림 예약 + 알림 탭 처리 (메인 화면에 들어온 뒤에만 이동)
+  const first = segments[0] as string | undefined;
+  const inMainApp = !!session && !!profile?.space_id && (first === '(tabs)' || first === 'event');
+  useReminderSync(!initializing && inMainApp);
 
   return (
     <View style={styles.flex}>
