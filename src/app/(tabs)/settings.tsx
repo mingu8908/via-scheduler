@@ -11,11 +11,19 @@ import { DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
 import { fromDateKey, getDdayCount, toDateKey } from '../../lib/dates';
 import { ensureReminderPermission, getReminderPermission, syncReminders, type ReminderPermission } from '../../lib/reminders';
 import { supabase } from '../../lib/supabase';
+import type { LangPref } from '../../lib/i18n';
 import { useAuth } from '../../providers/AuthProvider';
+import { useI18n } from '../../providers/LanguageProvider';
 
 export default function SettingsScreen() {
   const { session, signOut } = useAuth();
   const { space, me, partner, reload } = useCouple();
+  const { t, lang, pref, setPref } = useI18n();
+  const langOptions: { value: LangPref; label: string }[] = [
+    { value: 'system', label: t('langSystem') },
+    { value: 'en', label: t('langEnglish') },
+    { value: 'ko', label: t('langKorean') },
+  ];
 
   const savedAnniversary = space?.anniversary_date ? fromDateKey(space.anniversary_date) : null;
   const [anniversary, setAnniversary] = useState<Date>(savedAnniversary ?? new Date());
@@ -34,7 +42,7 @@ export default function SettingsScreen() {
     const { error } = await supabase.from('spaces').update({ anniversary_date: key }).eq('id', space.id);
     setSavingDate(false);
     if (error) {
-      Alert.alert('Could not update anniversary', error.message);
+      Alert.alert(t('couldNotUpdateAnniversary'), error.message);
       if (savedAnniversary) setAnniversary(savedAnniversary);
       return;
     }
@@ -70,12 +78,16 @@ export default function SettingsScreen() {
   };
 
   const reminderValue =
-    reminderPermission === 'granted' ? 'On' : reminderPermission === 'denied' ? 'Off · Open Settings' : 'Turn On';
+    reminderPermission === 'granted'
+      ? t('remindersOn')
+      : reminderPermission === 'denied'
+        ? t('remindersOff')
+        : t('remindersTurnOn');
 
   const copyCode = async () => {
     if (!space) return;
     await copyInviteCode(space.invite_code);
-    showToast('Invite code copied');
+    showToast(t('inviteCopied'));
   };
 
   const shareCode = () => {
@@ -83,32 +95,32 @@ export default function SettingsScreen() {
   };
 
   const confirmSignOut = () => {
-    Alert.alert('Sign out?', 'You can sign in with a different account.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
+    Alert.alert(t('signOutQ'), t('signOutDesc'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('signOut'), style: 'destructive', onPress: () => signOut() },
     ]);
   };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
       <ScrollView contentContainerStyle={styles.content}>
-        <Text style={styles.largeTitle}>Settings</Text>
+        <Text style={styles.largeTitle}>{t('settings')}</Text>
 
-        <Text style={styles.header}>COUPLE</Text>
+        <Text style={styles.header}>{t('couple')}</Text>
         <View style={styles.group}>
-          <Row label={me?.nickname || 'Me'} value={session?.user.email ?? ''} dot={me?.color_hex || DEFAULT_MY_COLOR} />
+          <Row label={me?.nickname || t('me')} value={session?.user.email ?? ''} dot={me?.color_hex || DEFAULT_MY_COLOR} />
           <View style={styles.separator} />
           <Row
-            label={partner?.nickname || 'Partner'}
-            value={partner ? 'Connected' : 'Share your invite code'}
+            label={partner?.nickname || t('partner')}
+            value={partner ? t('connected') : t('shareYourInvite')}
             dot={partner?.color_hex || DEFAULT_PARTNER_COLOR}
           />
         </View>
 
-        <Text style={styles.header}>D-DAY</Text>
+        <Text style={styles.header}>{t('dday')}</Text>
         <View style={styles.group}>
           <View style={styles.row}>
-            <Text style={styles.rowLabel}>Anniversary</Text>
+            <Text style={styles.rowLabel}>{t('anniversary')}</Text>
             <View style={styles.rowRight}>
               {savingDate && <ActivityIndicator size="small" style={styles.spinner} />}
               <DateTimePicker
@@ -116,24 +128,24 @@ export default function SettingsScreen() {
                 mode="date"
                 display={Platform.OS === 'ios' ? 'compact' : 'default'}
                 maximumDate={new Date()}
-                locale="en-US"
+                locale={lang === 'ko' ? 'ko-KR' : 'en-US'}
                 onChange={onChangeAnniversary}
               />
             </View>
           </View>
           <View style={styles.separator} />
-          <Row label="Today is" value={`D+${getDdayCount(anniversary)}`} valueStyle={styles.dday} />
+          <Row label={t('todayIs')} value={`D+${getDdayCount(anniversary)}`} valueStyle={styles.dday} />
         </View>
-        <Text style={styles.footer}>Changing this updates the D-day for both of you.</Text>
+        <Text style={styles.footer}>{t('ddayFooter')}</Text>
 
-        <Text style={styles.header}>NOTIFICATIONS</Text>
+        <Text style={styles.header}>{t('notifications')}</Text>
         <View style={styles.group}>
           <Pressable
             onPress={onPressReminders}
             disabled={reminderPermission === 'granted'}
             style={({ pressed }) => [styles.row, pressed && styles.pressed]}
           >
-            <Text style={styles.rowLabel}>Event Reminders</Text>
+            <Text style={styles.rowLabel}>{t('eventReminders')}</Text>
             <View style={styles.rowRight}>
               <Text style={[styles.rowValue, reminderPermission !== 'granted' && styles.linkText]}>{reminderValue}</Text>
               {reminderPermission !== 'granted' && (
@@ -142,15 +154,25 @@ export default function SettingsScreen() {
             </View>
           </Pressable>
         </View>
-        <Text style={styles.footer}>
-          You get alerts for your events and Together events, based on each event's Alert setting.{' '}
-          {partner?.nickname || 'Your partner'}'s own events don't alert you.
-        </Text>
+        <Text style={styles.footer}>{t('remindersFooter', { name: partner?.nickname || t('partner') })}</Text>
 
-        <Text style={styles.header}>INVITE</Text>
+        <Text style={styles.header}>{t('language')}</Text>
+        <View style={styles.group}>
+          {langOptions.map((opt, i) => (
+            <View key={opt.value}>
+              {i > 0 && <View style={styles.separator} />}
+              <Pressable onPress={() => setPref(opt.value)} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
+                <Text style={styles.rowLabel}>{opt.label}</Text>
+                {pref === opt.value && <Ionicons name="checkmark" size={20} color={IOS.blue} />}
+              </Pressable>
+            </View>
+          ))}
+        </View>
+
+        <Text style={styles.header}>{t('invite')}</Text>
         <View style={styles.group}>
           <Pressable onPress={copyCode} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Text style={styles.rowLabel}>Invite Code</Text>
+            <Text style={styles.rowLabel}>{t('inviteCode')}</Text>
             <View style={styles.rowRight}>
               <Text style={[styles.rowValue, styles.code]}>{space?.invite_code ?? '-'}</Text>
               <Ionicons name="copy-outline" size={18} color={IOS.blue} style={styles.copyIcon} />
@@ -158,15 +180,15 @@ export default function SettingsScreen() {
           </Pressable>
           <View style={styles.separator} />
           <Pressable onPress={shareCode} style={({ pressed }) => [styles.row, pressed && styles.pressed]}>
-            <Text style={[styles.rowLabel, styles.linkText]}>Share via KakaoTalk, Messages…</Text>
+            <Text style={[styles.rowLabel, styles.linkText]}>{t('shareVia')}</Text>
             <Ionicons name="share-outline" size={20} color={IOS.blue} />
           </Pressable>
         </View>
-        <Text style={styles.footer}>Tap the code to copy it.</Text>
+        <Text style={styles.footer}>{t('tapToCopyCode')}</Text>
 
         <View style={[styles.group, styles.signOutGroup]}>
           <Pressable onPress={confirmSignOut} style={({ pressed }) => [styles.signOutRow, pressed && styles.pressed]}>
-            <Text style={styles.signOutText}>Sign Out</Text>
+            <Text style={styles.signOutText}>{t('signOut')}</Text>
           </Pressable>
         </View>
       </ScrollView>

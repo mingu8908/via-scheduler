@@ -1,15 +1,17 @@
 import type { CalendarEvent, Recurrence } from '../types/database';
 import { addDays, addMonths, differenceInCalendarDays, fromDateKey, startOfDay, toDateKey } from './dates';
+import type { MessageKey } from './i18n';
 
-export const RECURRENCE_OPTIONS: { label: string; value: Recurrence | null }[] = [
-  { label: 'Never', value: null },
-  { label: 'Every Day', value: 'daily' },
-  { label: 'Every Week', value: 'weekly' },
-  { label: 'Every Month', value: 'monthly' },
+export const RECURRENCE_OPTIONS: { labelKey: MessageKey; value: Recurrence | null }[] = [
+  { labelKey: 'repeatNever', value: null },
+  { labelKey: 'repeatDaily', value: 'daily' },
+  { labelKey: 'repeatWeekly', value: 'weekly' },
+  { labelKey: 'repeatMonthly', value: 'monthly' },
 ];
 
-export function recurrenceLabel(r: Recurrence | null): string {
-  return RECURRENCE_OPTIONS.find((o) => o.value === r)?.label ?? 'Never';
+/** 상세 페이지용 'Repeats every week' / '매주 반복' */
+export function repeatsKey(r: Recurrence): MessageKey {
+  return r === 'daily' ? 'repeatsDaily' : r === 'weekly' ? 'repeatsWeekly' : 'repeatsMonthly';
 }
 
 /** 최대 몇 회차까지 펼칠지 (안전장치) */

@@ -1,4 +1,4 @@
-import { WEEKDAY_SHORT } from './dates';
+import { formatClock, weekdayShort } from './dates';
 
 /** 이 폰의 IANA 시간대 (예: 'America/New_York'). 알 수 없으면 null */
 export function deviceTimeZone(): string | null {
@@ -74,16 +74,14 @@ export function zoneDiffLabel(myZone: string, theirZone: string, at: Date = new 
 export function formatTimeInZone(date: Date, timeZone: string): string | null {
   const p = partsInZone(date, timeZone);
   if (!p) return null;
-  const period = p.hour < 12 ? 'AM' : 'PM';
-  const hour12 = p.hour % 12 === 0 ? 12 : p.hour % 12;
-  return `${hour12}:${String(p.minute).padStart(2, '0')} ${period}`;
+  return formatClock(p.hour, p.minute);
 }
 
 /** 그 시간대 기준 요일 'Mon' */
 export function weekdayInZone(date: Date, timeZone: string): string | null {
   const p = partsInZone(date, timeZone);
   if (!p) return null;
-  return WEEKDAY_SHORT[new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay()];
+  return weekdayShort(new Date(Date.UTC(p.year, p.month - 1, p.day)).getUTCDay());
 }
 
 /** 그 시간대 기준 날짜가 내 폰 기준 날짜와 다른지 */

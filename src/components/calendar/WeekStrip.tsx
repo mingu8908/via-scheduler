@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 
 import { IOS } from '../../lib/colors';
-import { addDays, differenceInCalendarDays, isSameDay, startOfWeek, toDateKey, WEEKDAY_LABELS } from '../../lib/dates';
+import { addDays, differenceInCalendarDays, isSameDay, startOfWeek, toDateKey, weekdayLabels } from '../../lib/dates';
+import { useI18n } from '../../providers/LanguageProvider';
 import { DayCell } from './DayCell';
 
 const WEEKS_BEFORE = 260; // 약 5년 전
@@ -24,6 +25,7 @@ interface Props {
 
 /** 좌우로 넘기는 주간 날짜 스트립 (한 페이지 = 1주) */
 export function WeekStrip({ selectedDate, onSelectDate, dotColorsByKey }: Props) {
+  const { lang } = useI18n();
   const listRef = useRef<FlatList<number>>(null);
   const [width, setWidth] = useState(0);
 
@@ -78,7 +80,7 @@ export function WeekStrip({ selectedDate, onSelectDate, dotColorsByKey }: Props)
               <DayCell
                 key={toDateKey(d)}
                 date={d}
-                weekdayLabel={WEEKDAY_LABELS[i]}
+                weekdayLabel={weekdayLabels()[i]}
                 selected={isSameDay(d, selectedDate)}
                 isToday={isSameDay(d, today)}
                 dotColors={dotColorsByKey.get(toDateKey(d))}
@@ -91,7 +93,7 @@ export function WeekStrip({ selectedDate, onSelectDate, dotColorsByKey }: Props)
     },
     // today 는 렌더마다 새로 만들어지지만 날짜 비교만 하므로 의존성에서 제외
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [anchorWeek, width, selectedDate, dotColorsByKey, onSelectDate],
+    [anchorWeek, width, selectedDate, dotColorsByKey, onSelectDate, lang],
   );
 
   return (
@@ -108,7 +110,7 @@ export function WeekStrip({ selectedDate, onSelectDate, dotColorsByKey }: Props)
           initialScrollIndex={clampedIndex}
           getItemLayout={(_, index) => ({ length: width, offset: width * index, index })}
           onMomentumScrollEnd={onMomentumScrollEnd}
-          extraData={{ selectedDate, dotColorsByKey }}
+          extraData={{ selectedDate, dotColorsByKey, lang }}
           windowSize={3}
           initialNumToRender={1}
           maxToRenderPerBatch={3}

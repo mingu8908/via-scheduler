@@ -6,6 +6,7 @@ import { AppState } from 'react-native';
 import { cancelEventReminders, ensureReminderPermission, eventIdFromResponse, syncReminders } from '../lib/reminders';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
+import { useI18n } from '../providers/LanguageProvider';
 
 /**
  * 이 폰의 일정 알림을 서버 일정과 계속 맞춥니다. (루트에서 한 번만 사용)
@@ -22,6 +23,15 @@ export function useReminderSync(ready: boolean) {
   const userId = session?.user.id ?? null;
   const spaceId = profile?.space_id ?? null;
   const instanceId = useRef(Math.random().toString(36).slice(2, 10)).current;
+  const { lang } = useI18n();
+
+  // 언어를 바꾸면 이미 예약된 알림 문구도 새 언어로 다시 예약
+  const prevLang = useRef(lang);
+  useEffect(() => {
+    if (prevLang.current === lang) return;
+    prevLang.current = lang;
+    if (userId && spaceId) void syncReminders(spaceId, userId);
+  }, [lang, userId, spaceId]);
 
   useEffect(() => {
     if (initializing) return;

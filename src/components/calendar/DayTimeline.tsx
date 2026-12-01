@@ -10,7 +10,8 @@ import {
 } from 'react-native';
 
 import { getEventPalette, IOS } from '../../lib/colors';
-import { formatHourLabel, formatTime, isSameDay, minutesSinceStartOfDay, startOfDay } from '../../lib/dates';
+import { formatHourLabel, formatTime, formatTimeShort, isSameDay, minutesSinceStartOfDay, startOfDay } from '../../lib/dates';
+import { useI18n } from '../../providers/LanguageProvider';
 import { getAllDayEvents, layoutDayEvents, type PositionedEvent } from '../../lib/layoutEvents';
 import { multiDayPosition } from '../../lib/monthLayout';
 import type { CalendarEvent, Profile } from '../../types/database';
@@ -37,6 +38,7 @@ interface Props {
 const minutesToY = (minutes: number) => TOP_PADDING + (minutes / 60) * HOUR_HEIGHT;
 
 export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent, onPressEmptySlot }: Props) {
+  const { t } = useI18n();
   const scrollRef = useRef<ScrollView>(null);
   const [columnAreaWidth, setColumnAreaWidth] = useState(0);
   const [now, setNow] = useState(() => new Date());
@@ -107,7 +109,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
     <View style={styles.container}>
       {allDayEvents.length > 0 && (
         <View style={styles.allDayRow}>
-          <Text style={styles.allDayLabel}>all-day</Text>
+          <Text style={styles.allDayLabel}>{t('allDayShort')}</Text>
           <View style={styles.allDayList}>
             {visibleAllDay.map((ev) => {
               const palette = getEventPalette(ev, viewerId, me, partner);
@@ -124,7 +126,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
                   </Text>
                   {span && (
                     <Text style={[styles.allDaySpan, { color: palette.text }]}>
-                      Day {span.day} of {span.total}
+                      {t('dayNofM', { n: span.day, m: span.total })}
                     </Text>
                   )}
                 </Pressable>
@@ -133,7 +135,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
             {allDayOverflow > 1 && (
               <Pressable onPress={() => setAllDayExpanded((v) => !v)} hitSlop={6} style={styles.allDayMore}>
                 <Text style={styles.allDayMoreText}>
-                  {allDayExpanded ? 'Show less' : `${allDayOverflow} more`}
+                  {allDayExpanded ? t('showLess') : t('nMore', { n: allDayOverflow })}
                 </Text>
               </Pressable>
             )}
@@ -184,7 +186,7 @@ export function DayTimeline({ date, events, viewerId, me, partner, onPressEvent,
         {isToday && (
           <View style={[styles.nowRow, { top: nowY - 6 }]} pointerEvents="none">
             <View style={styles.nowLabelBox}>
-              <Text style={styles.nowLabel}>{formatTime(now).replace(/\s?(AM|PM)$/, '')}</Text>
+              <Text style={styles.nowLabel}>{formatTimeShort(now)}</Text>
             </View>
             <View style={styles.nowDot} />
             <View style={styles.nowLine} />

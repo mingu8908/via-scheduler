@@ -8,6 +8,7 @@ import { CoupleProvider } from '../hooks/useCouple';
 import { useReminderSync } from '../hooks/useReminderSync';
 import { IOS } from '../lib/colors';
 import { AuthProvider, useAuth } from '../providers/AuthProvider';
+import { LanguageProvider } from '../providers/LanguageProvider';
 
 function RootNavigator() {
   const { session, profile, initializing } = useAuth();
@@ -58,6 +59,7 @@ function RootNavigator() {
 export default function RootLayout() {
   return (
     <SafeAreaProvider>
+      <LanguageProvider>
       <AuthProvider>
         {/* 커플 정보는 캘린더 탭과 일정 상세 페이지가 같이 쓰므로 루트에서 한 번만 불러옴 */}
         <CoupleProvider>
@@ -65,6 +67,7 @@ export default function RootLayout() {
           <RootNavigator />
         </CoupleProvider>
       </AuthProvider>
+      </LanguageProvider>
     </SafeAreaProvider>
   );
 }

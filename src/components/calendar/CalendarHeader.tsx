@@ -4,7 +4,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOS, withAlpha } from '../../lib/colors';
 import { ViaLogo } from '../ViaLogo';
-import { formatLongDate, getDdayCount, MONTH_NAMES } from '../../lib/dates';
+import { formatLongDate, getDdayCount, monthName } from '../../lib/dates';
+import { useI18n } from '../../providers/LanguageProvider';
 import { deviceTimeZone, formatTimeInZone, hasTimeDifference, weekdayInZone } from '../../lib/timeZones';
 
 interface Props {
@@ -44,6 +45,7 @@ export function CalendarHeader({
   onPressMenu,
   onPressBanner,
 }: Props) {
+  const { t } = useI18n();
   const dday = anniversary ? getDdayCount(anniversary) : null;
   const partnerClock = usePartnerClock(partnerName ? partnerTimeZone : null);
 
@@ -56,7 +58,7 @@ export function CalendarHeader({
           <View style={styles.titleBox}>
             <Text style={styles.titleYear}>{selectedDate.getFullYear()}</Text>
             <Text style={styles.title} numberOfLines={1}>
-              {MONTH_NAMES[selectedDate.getMonth()]}
+              {monthName(selectedDate.getMonth())}
             </Text>
           </View>
           <Ionicons
@@ -68,13 +70,13 @@ export function CalendarHeader({
         </Pressable>
         <View style={styles.actions}>
           <Pressable onPress={onPressToday} style={({ pressed }) => [styles.todayButton, pressed && styles.pressed]}>
-            <Text style={styles.todayText}>Today</Text>
+            <Text style={styles.todayText}>{t('today')}</Text>
           </Pressable>
           <Pressable
             onPress={onPressMenu}
             hitSlop={8}
             style={({ pressed }) => pressed && styles.pressed}
-            accessibilityLabel="Menu"
+            accessibilityLabel={t('menu')}
           >
             <Ionicons name="person-circle-outline" size={30} color={IOS.red} />
           </Pressable>
@@ -107,10 +109,10 @@ export function CalendarHeader({
 
           <View style={styles.bannerTextBox}>
             <Text style={styles.bannerNames} numberOfLines={1}>
-              {partnerName ? `${myName} & ${partnerName}` : 'Waiting for your partner'}
+              {partnerName ? `${myName} & ${partnerName}` : t('waitingPartner')}
             </Text>
             <Text style={styles.bannerSub} numberOfLines={1}>
-              {partnerName && anniversary ? `Since ${formatLongDate(anniversary)}` : 'Tap to share your invite code'}
+              {partnerName && anniversary ? t('since', { date: formatLongDate(anniversary) }) : t('tapToShareInvite')}
             </Text>
 
           </View>

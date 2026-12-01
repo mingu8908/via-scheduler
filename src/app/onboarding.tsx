@@ -20,6 +20,8 @@ import { getDdayCount, toDateKey } from '../lib/dates';
 import { copyInviteCode, shareInviteCode } from '../lib/invite';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../providers/AuthProvider';
+import { useI18n } from '../providers/LanguageProvider';
+import type { MessageKey } from '../lib/i18n';
 
 type Mode = 'create' | 'join';
 
@@ -30,6 +32,11 @@ interface CreatedSpace {
 
 export default function OnboardingScreen() {
   const { refreshProfile, signOut, session } = useAuth();
+  const { t, lang } = useI18n();
+  const rpcError = (e: unknown) => {
+    const r = rpcErrorKey(e);
+    return typeof r === 'string' ? r : t(r.key);
+  };
 
   const [nickname, setNickname] = useState('');
   const [color, setColor] = useState<string>(PROFILE_COLORS[0]);
@@ -41,11 +48,11 @@ export default function OnboardingScreen() {
 
   const validateProfile = (): boolean => {
     if (!nickname.trim()) {
-      Alert.alert('Please enter a nickname');
+      Alert.alert(t('enterNickname'));
       return false;
     }
     if (nickname.trim().length > 12) {
-      Alert.alert('Nickname must be 12 characters or fewer');
+      Alert.alert(t('nicknameTooLong'));
       return false;
     }
     return true;
@@ -62,12 +69,12 @@ export default function OnboardingScreen() {
       });
       if (error) throw error;
       const row = (Array.isArray(data) ? data[0] : data) as CreatedSpace | undefined;
-      if (!row?.invite_code) throw new Error('No invite code was returned.');
+      if (!row?.invite_code) throw new Error(t('errNoInviteCode'));
       // 여기서는 refreshProfile 을 호출하지 않습니다.
       // (호출하면 _layout 이 즉시 메인으로 보내서 초대 코드를 볼 수 없음)
       setCreated(row);
     } catch (e) {
-      Alert.alert('Could not create space', translateRpcError(e));
+      Alert.alert(t('couldNotCreateSpace'), rpcError(e));
     } finally {
       setLoading(false);
     }
@@ -77,7 +84,7 @@ export default function OnboardingScreen() {
     if (!validateProfile()) return;
     const code = inviteCode.trim().toUpperCase();
     if (!/^[A-Z0-9]{6}$/.test(code)) {
-      Alert.alert('Invite codes are 6 letters or numbers');
+      Alert.alert(t('codeFormat'));
       return;
     }
     setLoading(true);
@@ -91,7 +98,7 @@ export default function OnboardingScreen() {
       // space_id 가 채워지면 _layout 이 메인 캘린더로 이동시킵니다.
       await refreshProfile();
     } catch (e) {
-      Alert.alert('Could not join', translateRpcError(e));
+      Alert.alert(t('couldNotJoin'), rpcError(e));
     } finally {
       setLoading(false);
     }
@@ -108,7 +115,7 @@ export default function OnboardingScreen() {
   const handleCopyCode = async () => {
     if (!created) return;
     await copyInviteCode(created.invite_code);
-    showToast('Invite code copied');
+    showToast(t('inviteCopied'));
   };
 
   const handleShareCode = () => {
@@ -125,8 +132,8 @@ export default function OnboardingScreen() {
       <SafeAreaView style={styles.safe}>
         <View style={styles.doneContainer}>
           <Text style={styles.doneEmoji}>🎉</Text>
-          <Text style={styles.doneTitle}>Your space is ready</Text>
-          <Text style={styles.doneDesc}>Share this invite code with your partner.</Text>
+          <Text style={styles.doneTitle}>{t('spaceReady')}</Text>
+          <Text style={styles.doneDesc}>{t('shareCodeWithPartner')}</Text>
 
           <Pressable onPress={handleCopyCode} style={({ pressed }) => [styles.codeBox, pressed && styles.pressed]}>
             {created.invite_code.split('').map((ch, i) => (
@@ -135,18 +142,18 @@ export default function OnboardingScreen() {
               </View>
             ))}
           </Pressable>
-          <Text style={styles.codeHint}>Tap the code to copy</Text>
+          <Text style={styles.codeHint}>{t('tapCodeToCopy')}</Text>
 
           <Text style={styles.ddayPreview}>
-            Today is D+{getDdayCount(anniversary)}
+            {t('todayIsDday', { n: getDdayCount(anniversary) })}
           </Text>
 
           <View style={styles.buttonRow}>
             <Pressable style={({ pressed }) => [styles.secondaryButton, styles.flex, pressed && styles.pressed]} onPress={handleCopyCode}>
-              <Text style={styles.secondaryButtonText}>Copy Code</Text>
+              <Text style={styles.secondaryButtonText}>{t('copyCode')}</Text>
             </Pressable>
             <Pressable style={({ pressed }) => [styles.secondaryButton, styles.flex, pressed && styles.pressed]} onPress={handleShareCode}>
-              <Text style={styles.secondaryButtonText}>Share…</Text>
+              <Text style={styles.secondaryButtonText}>{t('shareEllipsis')}</Text>
             </Pressable>
           </View>
           <Pressable
@@ -154,7 +161,7 @@ export default function OnboardingScreen() {
             onPress={handleStart}
             disabled={loading}
           >
-            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Open Calendar</Text>}
+            {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{t('openCalendar')}</Text>}
           </Pressable>
         </View>
         {toast}
@@ -167,21 +174,21 @@ export default function OnboardingScreen() {
     <SafeAreaView style={styles.safe}>
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          <Text style={styles.largeTitle}>Connect with your partner</Text>
+          <Text style={styles.largeTitle}>{t('connectPartner')}</Text>
           <Text style={styles.caption}>{session?.user.email}</Text>
 
           {/* 프로필 */}
-          <Text style={styles.sectionHeader}>YOUR PROFILE</Text>
+          <Text style={styles.sectionHeader}>{t('yourProfile')}</Text>
           <View style={styles.card}>
             <TextInput
               style={styles.input}
-              placeholder="Nickname (e.g. Mingu)"
+              placeholder={t('nicknamePlaceholder')}
               placeholderTextColor={IOS.secondaryLabel}
               value={nickname}
               onChangeText={setNickname}
               maxLength={12}
             />
-            <Text style={styles.label}>Your color</Text>
+            <Text style={styles.label}>{t('yourColor')}</Text>
             <View style={styles.colorRow}>
               {PROFILE_COLORS.map((c) => {
                 const selected = c === color;
@@ -198,7 +205,7 @@ export default function OnboardingScreen() {
               })}
             </View>
             <View style={[styles.previewChip, { backgroundColor: `${color}2E`, borderLeftColor: color }]}>
-              <Text style={[styles.previewText, { color }]}>{nickname.trim() || 'Your'}{nickname.trim() ? "'s" : ''} events will look like this</Text>
+              <Text style={[styles.previewText, { color }]}>{nickname.trim() ? t('previewNamed', { name: nickname.trim() }) : t('previewYour')}</Text>
             </View>
           </View>
 
@@ -211,7 +218,7 @@ export default function OnboardingScreen() {
                 style={[styles.segmentItem, mode === m && styles.segmentItemActive]}
               >
                 <Text style={[styles.segmentText, mode === m && styles.segmentTextActive]}>
-                  {m === 'create' ? 'Create a Space' : 'Join with Code'}
+                  {m === 'create' ? t('createSpace') : t('joinWithCode')}
                 </Text>
               </Pressable>
             ))}
@@ -219,7 +226,7 @@ export default function OnboardingScreen() {
 
           {mode === 'create' ? (
             <View style={styles.card}>
-              <Text style={styles.label}>Anniversary (used for the D-day count)</Text>
+              <Text style={styles.label}>{t('anniversaryForDday')}</Text>
               <View style={styles.pickerRow}>
                 <DateTimePicker
                   value={anniversary}
@@ -227,7 +234,7 @@ export default function OnboardingScreen() {
                   display={Platform.OS === 'ios' ? 'compact' : 'default'}
                   maximumDate={new Date()}
                   onChange={onChangeAnniversary}
-                  locale="en-US"
+                  locale={lang === 'ko' ? 'ko-KR' : 'en-US'}
                 />
                 <Text style={styles.ddayBadge}>D+{getDdayCount(anniversary)}</Text>
               </View>
@@ -236,12 +243,12 @@ export default function OnboardingScreen() {
                 onPress={handleCreate}
                 disabled={loading}
               >
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Create Space & Get Code</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{t('createSpaceGetCode')}</Text>}
               </Pressable>
             </View>
           ) : (
             <View style={styles.card}>
-              <Text style={styles.label}>6-character code from your partner</Text>
+              <Text style={styles.label}>{t('codeFromPartner')}</Text>
               <TextInput
                 style={[styles.input, styles.codeInput]}
                 placeholder="ABC123"
@@ -250,20 +257,20 @@ export default function OnboardingScreen() {
                 autoCorrect={false}
                 maxLength={6}
                 value={inviteCode}
-                onChangeText={(t) => setInviteCode(t.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
+                onChangeText={(v) => setInviteCode(v.replace(/[^a-zA-Z0-9]/g, '').toUpperCase())}
               />
               <Pressable
                 style={({ pressed }) => [styles.primaryButton, (pressed || loading) && styles.pressed]}
                 onPress={handleJoin}
                 disabled={loading}
               >
-                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>Join</Text>}
+                {loading ? <ActivityIndicator color="#fff" /> : <Text style={styles.primaryButtonText}>{t('join')}</Text>}
               </Pressable>
             </View>
           )}
 
           <Pressable onPress={signOut} style={styles.signOut}>
-            <Text style={styles.signOutText}>Sign in with a different account</Text>
+            <Text style={styles.signOutText}>{t('signInDifferent')}</Text>
           </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -271,13 +278,13 @@ export default function OnboardingScreen() {
   );
 }
 
-function translateRpcError(e: unknown): string {
+function rpcErrorKey(e: unknown): string | { key: MessageKey } {
   const msg =
     typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-  if (msg.includes('INVALID_INVITE_CODE')) return 'That invite code does not exist.';
-  if (msg.includes('SPACE_FULL')) return 'This space already has two people.';
-  if (msg.includes('ALREADY_IN_SPACE')) return 'You are already in a space. Please restart the app.';
-  if (msg.includes('NOT_AUTHENTICATED')) return 'Your session expired. Please sign in again.';
+  if (msg.includes('INVALID_INVITE_CODE')) return { key: 'errInvalidCode' };
+  if (msg.includes('SPACE_FULL')) return { key: 'errSpaceFull' };
+  if (msg.includes('ALREADY_IN_SPACE')) return { key: 'errAlreadyInSpace' };
+  if (msg.includes('NOT_AUTHENTICATED')) return { key: 'errSessionExpired' };
   if (msg.includes('Could not find the function')) {
     return 'create_couple_space / join_couple_space are missing in Supabase. Run the SQL in supabase/migrations first.';
   }

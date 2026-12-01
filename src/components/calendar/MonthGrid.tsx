@@ -3,7 +3,8 @@ import { useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { IOS, type EventPalette } from '../../lib/colors';
-import { addMonths, formatYearMonth, getMonthGrid, isSameDay, isSameMonth, toDateKey, WEEKDAY_LABELS } from '../../lib/dates';
+import { addMonths, formatYearMonth, getMonthGrid, isSameDay, isSameMonth, toDateKey, weekdayLabels } from '../../lib/dates';
+import { useI18n } from '../../providers/LanguageProvider';
 import { eventsOnDay } from '../../lib/layoutEvents';
 import { isSpanningEvent, layoutWeekBars, type WeekBarSegment } from '../../lib/monthLayout';
 import type { CalendarEvent } from '../../types/database';
@@ -33,6 +34,7 @@ interface Props {
  * 월간 보기일 때는 화면 전체를 쓰고, 길면 스크롤
  */
 export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, paletteOf }: Props) {
+  useI18n(); // 언어가 바뀌면 다시 그리기
   const days = getMonthGrid(selectedDate);
   const today = new Date();
   const monthKey = toDateKey(days[0]);
@@ -71,7 +73,7 @@ export function MonthGrid({ selectedDate, onSelectDate, onChangeMonth, events, p
       </View>
 
       <View style={styles.weekdayRow}>
-        {WEEKDAY_LABELS.map((label, i) => (
+        {weekdayLabels().map((label, i) => (
           <Text key={`${label}-${i}`} style={[styles.weekday, i === 0 && { color: IOS.red }]}>
             {label}
           </Text>

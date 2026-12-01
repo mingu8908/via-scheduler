@@ -15,10 +15,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ViaLogo } from '../../components/ViaLogo';
 import { IOS } from '../../lib/colors';
 import { supabase } from '../../lib/supabase';
+import { useI18n } from '../../providers/LanguageProvider';
+import type { MessageKey } from '../../lib/i18n';
 
 type Mode = 'signIn' | 'signUp';
 
 export default function LoginScreen() {
+  const { t } = useI18n();
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,16 +31,16 @@ export default function LoginScreen() {
   const isSignUp = mode === 'signUp';
 
   const validate = (): string | null => {
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return 'Please enter a valid email address.';
-    if (password.length < 6) return 'Password must be at least 6 characters.';
-    if (isSignUp && password !== passwordConfirm) return 'Passwords do not match.';
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return t('invalidEmail');
+    if (password.length < 6) return t('shortPassword');
+    if (isSignUp && password !== passwordConfirm) return t('passwordMismatch');
     return null;
   };
 
   const handleSubmit = async () => {
     const message = validate();
     if (message) {
-      Alert.alert('Check your input', message);
+      Alert.alert(t('checkInput'), message);
       return;
     }
 
@@ -51,7 +54,7 @@ export default function LoginScreen() {
         if (error) throw error;
         // 이메일 인증이 켜져 있으면 session 이 null 로 옵니다.
         if (!data.session) {
-          Alert.alert('Check your email', 'We sent you a confirmation link. Please verify your email, then sign in.');
+          Alert.alert(t('checkEmail'), t('checkEmailDesc'));
           setMode('signIn');
         }
         // session 이 있으면 _layout.tsx 가 자동으로 온보딩으로 이동시킵니다.
@@ -64,7 +67,7 @@ export default function LoginScreen() {
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
-      Alert.alert(isSignUp ? 'Sign up failed' : 'Sign in failed', translateAuthError(msg));
+      Alert.alert(isSignUp ? t('signUpFailed') : t('signInFailed'), authErrorKey(msg) ? t(authErrorKey(msg)!) : msg);
     } finally {
       setLoading(false);
     }
@@ -79,13 +82,13 @@ export default function LoginScreen() {
         <View style={styles.hero}>
           <ViaLogo size={88} />
           <Text style={styles.title}>via</Text>
-          <Text style={styles.subtitle}>Your days together, at a glance</Text>
+          <Text style={styles.subtitle}>{t('tagline')}</Text>
         </View>
 
         <View style={styles.form}>
           <TextInput
             style={styles.input}
-            placeholder="Email"
+            placeholder={t('email')}
             placeholderTextColor={IOS.secondaryLabel}
             autoCapitalize="none"
             autoCorrect={false}
@@ -98,7 +101,7 @@ export default function LoginScreen() {
           />
           <TextInput
             style={styles.input}
-            placeholder="Password (6+ characters)"
+            placeholder={t('passwordHint')}
             placeholderTextColor={IOS.secondaryLabel}
             secureTextEntry
             textContentType={isSignUp ? 'newPassword' : 'password'}
@@ -111,7 +114,7 @@ export default function LoginScreen() {
           {isSignUp && (
             <TextInput
               style={styles.input}
-              placeholder="Confirm password"
+              placeholder={t('confirmPassword')}
               placeholderTextColor={IOS.secondaryLabel}
               secureTextEntry
               textContentType="newPassword"
@@ -130,7 +133,7 @@ export default function LoginScreen() {
             {loading ? (
               <ActivityIndicator color="#fff" />
             ) : (
-              <Text style={styles.primaryButtonText}>{isSignUp ? 'Create Account' : 'Sign In'}</Text>
+              <Text style={styles.primaryButtonText}>{isSignUp ? t('createAccount') : t('signIn')}</Text>
             )}
           </Pressable>
 
@@ -142,8 +145,8 @@ export default function LoginScreen() {
             }}
           >
             <Text style={styles.switchText}>
-              {isSignUp ? 'Already have an account? ' : 'New here? '}
-              <Text style={styles.switchTextStrong}>{isSignUp ? 'Sign In' : 'Create Account'}</Text>
+              {isSignUp ? t('haveAccount') : t('newHere')}
+              <Text style={styles.switchTextStrong}>{isSignUp ? t('signIn') : t('createAccount')}</Text>
             </Text>
           </Pressable>
         </View>
@@ -152,11 +155,11 @@ export default function LoginScreen() {
   );
 }
 
-function translateAuthError(message: string): string {
-  if (message.includes('Invalid login credentials')) return 'Incorrect email or password.';
-  if (message.includes('User already registered')) return 'This email is already registered.';
-  if (message.includes('Email not confirmed')) return 'Please confirm your email first.';
-  return message;
+function authErrorKey(message: string): MessageKey | null {
+  if (message.includes('Invalid login credentials')) return 'errWrongPassword';
+  if (message.includes('User already registered')) return 'errAlreadyRegistered';
+  if (message.includes('Email not confirmed')) return 'errNotConfirmed';
+  return null;
 }
 
 const styles = StyleSheet.create({

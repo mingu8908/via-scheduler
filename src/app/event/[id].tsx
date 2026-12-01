@@ -29,34 +29,37 @@ import {
 } from '../../lib/colors';
 import { addDays, formatLongDate, formatMonthDayWeekday, formatRelative, formatTime, fromDateKey, isSameDay, toDateKey } from '../../lib/dates';
 import { EVENT_COLUMNS } from '../../lib/eventQueries';
-import { occurrenceOf, recurrenceLabel } from '../../lib/recurrence';
+import { t } from '../../lib/i18n';
+import { occurrenceOf, repeatsKey } from '../../lib/recurrence';
 import { fromDbEvent, toDbTimes } from '../../lib/allDay';
 import { deviceTimeZone, formatRangeInZone, hasTimeDifference } from '../../lib/timeZones';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
+import { useI18n } from '../../providers/LanguageProvider';
 import type { CalendarEvent, EventComment, OwnerType } from '../../types/database';
 
 
 function formatAlert(minutes: number | null, isAllDay = false): string {
-  if (minutes === null) return 'None';
+  if (minutes === null) return t('alertNone');
   if (isAllDay) {
     // 종일 일정 알림은 당일 오전 9시 기준
     const at = new Date(2000, 0, 1, 9, 0);
     at.setMinutes(at.getMinutes() - minutes);
-    return `${formatTime(at)} on the day`;
+    return t('alertAllDay', { time: formatTime(at) });
   }
-  if (minutes === 0) return 'At time of event';
-  if (minutes % 60 === 0) return `${minutes / 60} hour${minutes === 60 ? '' : 's'} before`;
-  return `${minutes} minutes before`;
+  if (minutes === 0) return t('alertAtTime');
+  if (minutes === 60) return t('alertHour');
+  if (minutes % 60 === 0) return t('alertHours', { n: minutes / 60 });
+  return t('alertMinutes', { n: minutes });
 }
 
 function formatDuration(start: Date, end: Date): string {
   const mins = Math.round((end.getTime() - start.getTime()) / 60000);
   const h = Math.floor(mins / 60);
   const m = mins % 60;
-  if (h && m) return `${h} hr ${m} min`;
-  if (h) return `${h} hr`;
-  return `${m} min`;
+  if (h && m) return t('durHM', { h, m });
+  if (h) return t('durH', { h });
+  return t('durM', { m });
 }
 
 /** owner_type 은 작성자 기준으로 저장 → 보는 사람이 작성자가 아니면 me/partner 를 뒤집어야 함 */
@@ -71,6 +74,7 @@ export default function EventDetailScreen() {
   // occ: 반복 일정에서 누른 회차 날짜 'YYYY-MM-DD'
   const { id, occ } = useLocalSearchParams<{ id: string; occ?: string }>();
   const router = useRouter();
+  useI18n(); // 언어가 바뀌면 다시 그리기
   const { session } = useAuth();
   const { me, partner } = useCouple();
   const userId = session?.user.id ?? '';
@@ -119,7 +123,7 @@ export default function EventDetailScreen() {
     const { error } = await supabase.from('events').delete().eq('id', event.id);
     setDeleting(false);
     if (error) {
-      Alert.alert('Could not delete', error.message);
+      Alert.alert(t('couldNotDelete'), error.message);
       return;
     }
     router.back();
@@ -133,7 +137,7 @@ export default function EventDetailScreen() {
     const { error } = await supabase.from('events').update({ excluded_dates: excluded }).eq('id', event.id);
     setDeleting(false);
     if (error) {
-      Alert.alert('Could not delete', error.message);
+      Alert.alert(t('couldNotDelete'), error.message);
       return;
     }
     router.back();
@@ -142,16 +146,16 @@ export default function EventDetailScreen() {
   const confirmDelete = () => {
     if (!event) return;
     if (event.recurrence && occ) {
-      Alert.alert('This is a repeating event.', "It will also be removed from your partner's calendar.", [
-        { text: 'Delete This Event Only', style: 'destructive', onPress: deleteThisOnly },
-        { text: 'Delete All Events', style: 'destructive', onPress: deleteAll },
-        { text: 'Cancel', style: 'cancel' },
+      Alert.alert(t('repeatingEventQ'), t('deleteEventDesc'), [
+        { text: t('deleteThisOnly'), style: 'destructive', onPress: deleteThisOnly },
+        { text: t('deleteAll'), style: 'destructive', onPress: deleteAll },
+        { text: t('cancel'), style: 'cancel' },
       ]);
       return;
     }
-    Alert.alert('Delete this event?', "It will also be removed from your partner's calendar.", [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete Event', style: 'destructive', onPress: deleteAll },
+    Alert.alert(t('deleteEventQ'), t('deleteEventDesc'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('deleteEvent'), style: 'destructive', onPress: deleteAll },
     ]);
   };
 
@@ -213,7 +217,7 @@ export default function EventDetailScreen() {
       await addComment(userId, text);
       setDraft('');
     } catch (e) {
-      Alert.alert('Could not post comment', e instanceof Error ? e.message : String(e));
+      Alert.alert(t('couldNotPostComment'), e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
@@ -225,20 +229,20 @@ export default function EventDetailScreen() {
       try {
         await deleteComment(c.id);
       } catch (e) {
-        Alert.alert('Could not delete comment', e instanceof Error ? e.message : String(e));
+        Alert.alert(t('couldNotDeleteComment'), e instanceof Error ? e.message : String(e));
       }
     };
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
-        { options: ['Delete Comment', 'Cancel'], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
+        { options: [t('deleteComment'), t('cancel')], destructiveButtonIndex: 0, cancelButtonIndex: 1 },
         (i) => {
           if (i === 0) doDelete();
         },
       );
     } else {
-      Alert.alert('Delete this comment?', undefined, [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: doDelete },
+      Alert.alert(t('deleteCommentQ'), undefined, [
+        { text: t('cancel'), style: 'cancel' },
+        { text: t('delete'), style: 'destructive', onPress: doDelete },
       ]);
     }
   };
@@ -250,11 +254,11 @@ export default function EventDetailScreen() {
       <View style={styles.navBar}>
         <Pressable onPress={() => router.back()} hitSlop={12} style={({ pressed }) => [styles.backButton, pressed && styles.pressed]}>
           <Ionicons name="chevron-back" size={26} color={IOS.red} />
-          <Text style={styles.backText}>Calendar</Text>
+          <Text style={styles.backText}>{t('back')}</Text>
         </Pressable>
         {event && (
           <Pressable onPress={() => setEditing(true)} hitSlop={12} style={({ pressed }) => pressed && styles.pressed}>
-            <Text style={styles.editText}>Edit</Text>
+            <Text style={styles.editText}>{t('edit')}</Text>
           </Pressable>
         )}
       </View>
@@ -278,7 +282,7 @@ export default function EventDetailScreen() {
         {header}
         <View style={styles.center}>
           <Ionicons name="calendar-outline" size={40} color={IOS.secondaryLabel} />
-          <Text style={styles.emptyText}>This event no longer exists.</Text>
+          <Text style={styles.emptyText}>{t('eventNotFound')}</Text>
         </View>
       </SafeAreaView>
     );
@@ -291,11 +295,11 @@ export default function EventDetailScreen() {
   const end = new Date(shown.end_time);
   const ownerLabel =
     palette.owner === 'both'
-      ? 'Together'
+      ? t('together')
       : palette.owner === 'mine'
-        ? me?.nickname || 'Me'
-        : partner?.nickname || 'Partner';
-  const creatorName = createdByMe ? me?.nickname || 'You' : partner?.nickname || 'Partner';
+        ? me?.nickname || t('me')
+        : partner?.nickname || t('partner');
+  const creatorName = createdByMe ? me?.nickname || t('you') : partner?.nickname || t('partner');
 
   // 종일 일정의 end 는 다음날 00:00 (배타적) 이므로 하루 빼서 표시
   const allDayLastDay = addDays(end, -1);
@@ -307,7 +311,7 @@ export default function EventDetailScreen() {
       ? formatMonthDayWeekday(start)
       : `${formatMonthDayWeekday(start)} – ${formatMonthDayWeekday(end)}`;
   const timeLine = event.is_all_day
-    ? 'All day'
+    ? t('allDayLong')
     : `${formatTime(start)} – ${formatTime(end)}  ·  ${formatDuration(start, end)}`;
 
   // 시차가 있으면 상대 현지 기준 시간도 같이 (종일 일정은 날짜라서 제외)
@@ -317,12 +321,12 @@ export default function EventDetailScreen() {
     !event.is_all_day && partnerZone && hasTimeDifference(myZone, partnerZone, start)
       ? formatRangeInZone(start, end, partnerZone)
       : null;
-  const partnerTimeLine = partnerRange ? `${partner?.nickname || 'Partner'}'s time: ${partnerRange}` : undefined;
+  const partnerTimeLine = partnerRange ? t('partnerTime', { name: partner?.nickname || t('partner'), range: partnerRange }) : undefined;
 
   const authorOf = (c: EventComment) =>
     c.user_id === userId
-      ? { name: me?.nickname || 'Me', color: me?.color_hex || DEFAULT_MY_COLOR }
-      : { name: partner?.nickname || 'Partner', color: partner?.color_hex || DEFAULT_PARTNER_COLOR };
+      ? { name: me?.nickname || t('me'), color: me?.color_hex || DEFAULT_MY_COLOR }
+      : { name: partner?.nickname || t('partner'), color: partner?.color_hex || DEFAULT_PARTNER_COLOR };
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -354,17 +358,17 @@ export default function EventDetailScreen() {
               </>
             )}
             <View style={styles.separator} />
-            <InfoRow icon="notifications-outline" label="Alert" value={formatAlert(event.remind_minutes_before, event.is_all_day)} />
+            <InfoRow icon="notifications-outline" label={t('alert')} value={formatAlert(event.remind_minutes_before, event.is_all_day)} />
             {event.recurrence && (
               <>
                 <View style={styles.separator} />
                 <InfoRow
                   icon="repeat-outline"
-                  label={`Repeats ${recurrenceLabel(event.recurrence).toLowerCase()}`}
+                  label={t(repeatsKey(event.recurrence))}
                   sub={
                     event.recurrence_until
-                      ? `Until ${formatLongDate(fromDateKey(event.recurrence_until))}`
-                      : 'No end date'
+                      ? t('untilDate', { date: formatLongDate(fromDateKey(event.recurrence_until)) })
+                      : t('noEndDate')
                   }
                 />
               </>
@@ -374,22 +378,22 @@ export default function EventDetailScreen() {
           {/* 메모 */}
           {!!event.description && (
             <>
-              <Text style={styles.groupHeader}>NOTES</Text>
+              <Text style={styles.groupHeader}>{t('notesHeader')}</Text>
               <View style={[styles.group, styles.groupAfterHeader]}>
                 <Text style={styles.notes}>{event.description}</Text>
               </View>
             </>
           )}
 
-          <Text style={styles.meta}>Added by {creatorName}</Text>
+          <Text style={styles.meta}>{t('addedBy', { name: creatorName })}</Text>
 
           {/* 댓글 */}
           <Text style={styles.groupHeader}>
-            COMMENTS{comments.length > 0 ? ` · ${comments.length}` : ''}
+            {t('comments')}{comments.length > 0 ? ` · ${comments.length}` : ''}
           </Text>
           <View style={[styles.group, styles.groupAfterHeader]}>
             {comments.length === 0 ? (
-              <Text style={styles.noComments}>No comments yet.</Text>
+              <Text style={styles.noComments}>{t('noComments')}</Text>
             ) : (
               comments.map((c, i) => {
                 const author = authorOf(c);
@@ -418,7 +422,7 @@ export default function EventDetailScreen() {
             )}
           </View>
           {comments.some((c) => c.user_id === userId) && (
-            <Text style={styles.footerHint}>Press and hold your comment to delete it.</Text>
+            <Text style={styles.footerHint}>{t('holdToDelete')}</Text>
           )}
 
           <Pressable
@@ -426,7 +430,7 @@ export default function EventDetailScreen() {
             disabled={deleting}
             style={({ pressed }) => [styles.group, styles.deleteRow, (pressed || deleting) && styles.pressed]}
           >
-            {deleting ? <ActivityIndicator /> : <Text style={styles.deleteText}>Delete Event</Text>}
+            {deleting ? <ActivityIndicator /> : <Text style={styles.deleteText}>{t('deleteEvent')}</Text>}
           </Pressable>
         </ScrollView>
 
@@ -434,7 +438,7 @@ export default function EventDetailScreen() {
         <View style={styles.inputBar}>
           <TextInput
             style={styles.input}
-            placeholder="Add a comment"
+            placeholder={t('addComment')}
             placeholderTextColor={IOS.secondaryLabel}
             value={draft}
             onChangeText={setDraft}
@@ -445,7 +449,7 @@ export default function EventDetailScreen() {
             onPress={sendComment}
             disabled={!draft.trim() || sending}
             hitSlop={8}
-            accessibilityLabel="Send comment"
+            accessibilityLabel={t('sendComment')}
             style={({ pressed }) => pressed && styles.pressed}
           >
             {sending ? (

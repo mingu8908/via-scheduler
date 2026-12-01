@@ -1,6 +1,8 @@
 import * as Clipboard from 'expo-clipboard';
 import { Share } from 'react-native';
 
+import { t } from './i18n';
+
 /** 초대 코드를 클립보드에 복사 */
 export async function copyInviteCode(code: string): Promise<void> {
   await Clipboard.setStringAsync(code);
@@ -12,6 +14,6 @@ export async function copyInviteCode(code: string): Promise<void> {
  */
 export async function shareInviteCode(code: string): Promise<void> {
   await Share.share({
-    message: `Join me on via 💙💗\nOpen the app, tap "Join with Code", and enter: ${code}`,
+    message: t('shareInviteMessage', { code }),
   });
 }

@@ -38,6 +38,7 @@ import {
 } from '../../lib/dates';
 import { eventsOnDay } from '../../lib/layoutEvents';
 import { useAuth } from '../../providers/AuthProvider';
+import { useI18n } from '../../providers/LanguageProvider';
 import type { CalendarEvent } from '../../types/database';
 
 if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental) {
@@ -46,6 +47,7 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 export default function CalendarScreen() {
   const { session, profile, signOut } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const userId = session?.user.id ?? '';
   const spaceId = profile?.space_id ?? null;
@@ -121,7 +123,7 @@ export default function CalendarScreen() {
   };
 
   const handleSubmit = async (v: EventFormValues) => {
-    if (!spaceId || !userId) throw new Error('Couple space not found.');
+    if (!spaceId || !userId) throw new Error(t('spaceNotFound'));
     await addEvent({
       space_id: spaceId,
       creator_id: userId,
@@ -152,7 +154,7 @@ export default function CalendarScreen() {
   const handleCopyInviteCode = async () => {
     if (!space) return;
     await copyInviteCode(space.invite_code);
-    showToast(`Invite code ${space.invite_code} copied`);
+    showToast(t('inviteCodeCopied', { code: space.invite_code }));
   };
 
   const handleShareInviteCode = () => {
@@ -160,20 +162,20 @@ export default function CalendarScreen() {
   };
 
   const confirmSignOut = () => {
-    Alert.alert('Sign out?', 'You can sign in with a different account.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign Out', style: 'destructive', onPress: () => signOut() },
+    Alert.alert(t('signOutQ'), t('signOutDesc'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('signOut'), style: 'destructive', onPress: () => signOut() },
     ]);
   };
 
   const openMenu = () => {
-    const title = `${me?.nickname || 'Me'} · ${session?.user.email ?? ''}`;
+    const title = `${me?.nickname || t('me')} · ${session?.user.email ?? ''}`;
     const actions = [handleCopyInviteCode, handleShareInviteCode, () => router.navigate('/settings'), confirmSignOut];
     if (Platform.OS === 'ios') {
       ActionSheetIOS.showActionSheetWithOptions(
         {
           title,
-          options: ['Copy Invite Code', 'Share Invite Code…', 'Settings', 'Sign Out', 'Cancel'],
+          options: [t('copyInviteCode'), t('shareInviteCode'), t('settings'), t('signOut'), t('cancel')],
           destructiveButtonIndex: 3,
           cancelButtonIndex: 4,
         },
@@ -181,10 +183,10 @@ export default function CalendarScreen() {
       );
     } else {
       Alert.alert(title, undefined, [
-        { text: 'Copy Invite Code', onPress: handleCopyInviteCode },
-        { text: 'Share Invite Code…', onPress: handleShareInviteCode },
-        { text: 'Sign Out', style: 'destructive', onPress: confirmSignOut },
-        { text: 'Cancel', style: 'cancel' },
+        { text: t('copyInviteCode'), onPress: handleCopyInviteCode },
+        { text: t('shareInviteCode'), onPress: handleShareInviteCode },
+        { text: t('signOut'), style: 'destructive', onPress: confirmSignOut },
+        { text: t('cancel'), style: 'cancel' },
       ]);
     }
   };
@@ -197,7 +199,7 @@ export default function CalendarScreen() {
       <CalendarHeader
         selectedDate={selectedDate}
         anniversary={space?.anniversary_date ? fromDateKey(space.anniversary_date) : null}
-        myName={me?.nickname || 'Me'}
+        myName={me?.nickname || t('me')}
         myColor={me?.color_hex || DEFAULT_MY_COLOR}
         partnerColor={partner?.color_hex || DEFAULT_PARTNER_COLOR}
         partnerName={partner?.nickname ?? null}
@@ -212,7 +214,7 @@ export default function CalendarScreen() {
       {/* 월간 보기: 달력이 화면 전체를 씀 (날짜를 누르면 주간 + 타임라인으로 돌아감) */}
       {isMonthView ? (
         <>
-          {error && <Text style={styles.error}>Could not load events: {error}</Text>}
+          {error && <Text style={styles.error}>{t('couldNotLoadEvents', { error })}</Text>}
           <MonthGrid
             selectedDate={selectedDate}
             onSelectDate={selectFromMonth}
@@ -230,10 +232,10 @@ export default function CalendarScreen() {
             {loading ? (
               <ActivityIndicator size="small" />
             ) : (
-              <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? 'No events' : `${dayEvents.length} event${dayEvents.length > 1 ? 's' : ''}`}</Text>
+              <Text style={styles.dayBarCount}>{dayEvents.length === 0 ? t('noEvents') : dayEvents.length === 1 ? t('oneEvent') : t('eventsCount', { n: dayEvents.length })}</Text>
             )}
           </View>
-          {error && <Text style={styles.error}>Could not load events: {error}</Text>}
+          {error && <Text style={styles.error}>{t('couldNotLoadEvents', { error })}</Text>}
 
           <DayTimeline
             date={selectedDate}
@@ -250,7 +252,7 @@ export default function CalendarScreen() {
       <Pressable
         style={({ pressed }) => [styles.fab, pressed && styles.fabPressed]}
         onPress={() => openAddModal()}
-        accessibilityLabel="Add event"
+        accessibilityLabel={t('addEvent')}
       >
         <Ionicons name="add" size={32} color="#fff" />
       </Pressable>

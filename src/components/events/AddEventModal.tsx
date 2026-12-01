@@ -17,7 +17,9 @@ import {
 
 import { BOTH_COLOR, DEFAULT_MY_COLOR, DEFAULT_PARTNER_COLOR, IOS } from '../../lib/colors';
 import { addDays, addMonths, startOfDay } from '../../lib/dates';
+import type { MessageKey } from '../../lib/i18n';
 import { RECURRENCE_OPTIONS } from '../../lib/recurrence';
+import { useI18n } from '../../providers/LanguageProvider';
 import type { OwnerType, Profile, Recurrence } from '../../types/database';
 
 export interface EventFormValues {
@@ -45,17 +47,19 @@ interface Props {
   onSubmit: (values: EventFormValues) => Promise<void>;
 }
 
-const REMIND_OPTIONS: { label: string; value: number | null }[] = [
-  { label: 'None', value: null },
-  { label: 'At time of event', value: 0 },
-  { label: '10 min before', value: 10 },
-  { label: '30 min before', value: 30 },
-  { label: '1 hour before', value: 60 },
+const REMIND_OPTIONS: { labelKey: MessageKey; value: number | null }[] = [
+  { labelKey: 'remindNone', value: null },
+  { labelKey: 'remindAtTime', value: 0 },
+  { labelKey: 'remind10', value: 10 },
+  { labelKey: 'remind30', value: 30 },
+  { labelKey: 'remind60', value: 60 },
 ];
 
 const HOUR_MS = 60 * 60 * 1000;
 
 export function AddEventModal({ visible, initialStart, initialValues, me, partner, onClose, onSubmit }: Props) {
+  const { t, lang } = useI18n();
+  const pickerLocale = lang === 'ko' ? 'ko-KR' : 'en-US';
   const isEdit = !!initialValues;
   const [title, setTitle] = useState('');
   const [location, setLocation] = useState('');
@@ -99,12 +103,12 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
     setSaving(false);
   }, [visible, initialStart, initialValues]);
 
-  const myName = me?.nickname || 'Me';
-  const partnerName = partner?.nickname || 'Partner';
+  const myName = me?.nickname || t('me');
+  const partnerName = partner?.nickname || t('partner');
   const ownerOptions: { value: OwnerType; label: string; color: string }[] = [
     { value: 'me', label: myName, color: me?.color_hex || DEFAULT_MY_COLOR },
     { value: 'partner', label: partnerName, color: partner?.color_hex || DEFAULT_PARTNER_COLOR },
-    { value: 'both', label: 'Together', color: BOTH_COLOR },
+    { value: 'both', label: t('together'), color: BOTH_COLOR },
   ];
 
   const onChangeStart = (_: DateTimePickerEvent, date?: Date) => {
@@ -121,7 +125,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
 
   const handleSave = async () => {
     if (!title.trim()) {
-      Alert.alert('Please enter a title');
+      Alert.alert(t('enterTitle'));
       return;
     }
 
@@ -132,11 +136,11 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       finalStart = startOfDay(start);
       finalEnd = addDays(startOfDay(end < start ? start : end), 1);
     } else if (end.getTime() <= start.getTime()) {
-      Alert.alert('End time must be after start time');
+      Alert.alert(t('endAfterStart'));
       return;
     }
     if (recurrence && until && startOfDay(until).getTime() < startOfDay(start).getTime()) {
-      Alert.alert('End Repeat must be on or after the start date');
+      Alert.alert(t('untilAfterStart'));
       return;
     }
 
@@ -157,7 +161,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
       onClose();
     } catch (e) {
       const msg = typeof e === 'object' && e !== null && 'message' in e ? String((e as { message: unknown }).message) : String(e);
-      Alert.alert('Could not save', msg);
+      Alert.alert(t('couldNotSave'), msg);
     } finally {
       setSaving(false);
     }
@@ -172,11 +176,11 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
           {/* 네비게이션 바 */}
           <View style={styles.navBar}>
             <Pressable onPress={onClose} hitSlop={10} disabled={saving}>
-              <Text style={styles.navCancel}>Cancel</Text>
+              <Text style={styles.navCancel}>{t('cancel')}</Text>
             </Pressable>
-            <Text style={styles.navTitle}>{isEdit ? 'Edit Event' : 'New Event'}</Text>
+            <Text style={styles.navTitle}>{isEdit ? t('editEvent') : t('newEvent')}</Text>
             <Pressable onPress={handleSave} hitSlop={10} disabled={saving}>
-              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>{isEdit ? 'Save' : 'Add'}</Text>}
+              {saving ? <ActivityIndicator /> : <Text style={styles.navDone}>{isEdit ? t('save') : t('add')}</Text>}
             </Pressable>
           </View>
 
@@ -185,7 +189,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
             <View style={styles.group}>
               <TextInput
                 style={styles.textRow}
-                placeholder="Title"
+                placeholder={t('title')}
                 placeholderTextColor={IOS.secondaryLabel}
                 value={title}
                 onChangeText={setTitle}
@@ -195,7 +199,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
               <View style={styles.separator} />
               <TextInput
                 style={styles.textRow}
-                placeholder="Location"
+                placeholder={t('location')}
                 placeholderTextColor={IOS.secondaryLabel}
                 value={location}
                 onChangeText={setLocation}
@@ -205,48 +209,48 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
             {/* 시간 */}
             <View style={[styles.group, styles.timeGroup]}>
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>All-day</Text>
+                <Text style={styles.rowLabel}>{t('allDay')}</Text>
                 <Switch value={isAllDay} onValueChange={setIsAllDay} />
               </View>
               <View style={styles.separator} />
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>Starts</Text>
+                <Text style={styles.rowLabel}>{t('starts')}</Text>
                 <DateTimePicker
                   value={start}
                   mode={pickerMode}
                   display="compact"
                   minuteInterval={5}
-                  locale="en-US"
+                  locale={pickerLocale}
                   onChange={onChangeStart}
                 />
               </View>
               <View style={styles.separator} />
               <View style={styles.row}>
-                <Text style={styles.rowLabel}>Ends</Text>
+                <Text style={styles.rowLabel}>{t('ends')}</Text>
                 <DateTimePicker
                   value={end}
                   mode={pickerMode}
                   display="compact"
                   minuteInterval={5}
                   minimumDate={isAllDay ? startOfDay(start) : start}
-                  locale="en-US"
+                  locale={pickerLocale}
                   onChange={onChangeEnd}
                 />
               </View>
             </View>
 
             {/* 반복 */}
-            <Text style={styles.groupHeader}>REPEAT</Text>
+            <Text style={styles.groupHeader}>{t('repeatHeader')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.remindRow}>
               {RECURRENCE_OPTIONS.map((opt) => {
                 const selected = recurrence === opt.value;
                 return (
                   <Pressable
-                    key={opt.label}
+                    key={opt.labelKey}
                     onPress={() => setRecurrence(opt.value)}
                     style={[styles.remindChip, selected && styles.remindChipActive]}
                   >
-                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{opt.label}</Text>
+                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{t(opt.labelKey)}</Text>
                   </Pressable>
                 );
               })}
@@ -254,7 +258,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
             {recurrence && (
               <View style={[styles.group, styles.untilGroup]}>
                 <View style={styles.row}>
-                  <Text style={styles.rowLabel}>End Repeat</Text>
+                  <Text style={styles.rowLabel}>{t('endRepeat')}</Text>
                   <Switch
                     value={!!until}
                     onValueChange={(on) => setUntil(on ? addMonths(startOfDay(start), 3) : null)}
@@ -264,13 +268,13 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
                   <>
                     <View style={styles.separator} />
                     <View style={styles.row}>
-                      <Text style={styles.rowLabel}>Last Day</Text>
+                      <Text style={styles.rowLabel}>{t('lastDay')}</Text>
                       <DateTimePicker
                         value={until}
                         mode="date"
                         display="compact"
                         minimumDate={startOfDay(start)}
-                        locale="en-US"
+                        locale={pickerLocale}
                         onChange={(_: DateTimePickerEvent, d?: Date) => d && setUntil(d)}
                       />
                     </View>
@@ -280,7 +284,7 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
             )}
 
             {/* 누구의 일정? */}
-            <Text style={styles.groupHeader}>WHOSE EVENT?</Text>
+            <Text style={styles.groupHeader}>{t('whoseEvent')}</Text>
             <View style={styles.ownerRow}>
               {ownerOptions.map((opt) => {
                 const selected = ownerType === opt.value;
@@ -311,28 +315,28 @@ export function AddEventModal({ visible, initialStart, initialValues, me, partne
             </View>
 
             {/* 알림 */}
-            <Text style={styles.groupHeader}>ALERT</Text>
+            <Text style={styles.groupHeader}>{t('alertHeader')}</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.remindRow}>
               {REMIND_OPTIONS.map((opt) => {
                 const selected = remind === opt.value;
                 return (
                   <Pressable
-                    key={opt.label}
+                    key={opt.labelKey}
                     onPress={() => setRemind(opt.value)}
                     style={[styles.remindChip, selected && styles.remindChipActive]}
                   >
-                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{opt.label}</Text>
+                    <Text style={[styles.remindText, selected && styles.remindTextActive]}>{t(opt.labelKey)}</Text>
                   </Pressable>
                 );
               })}
             </ScrollView>
 
             {/* 메모 */}
-            <Text style={styles.groupHeader}>NOTES</Text>
+            <Text style={styles.groupHeader}>{t('notesHeader')}</Text>
             <View style={[styles.group, styles.groupAfterHeader]}>
               <TextInput
                 style={[styles.textRow, styles.memo]}
-                placeholder="Add notes"
+                placeholder={t('addNotes')}
                 placeholderTextColor={IOS.secondaryLabel}
                 value={memo}
                 onChangeText={setMemo}

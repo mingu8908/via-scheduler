@@ -4,6 +4,7 @@ import { Platform } from 'react-native';
 import type { CalendarEvent } from '../types/database';
 import { resolveViewerOwner } from './colors';
 import { formatMonthDayWeekday, formatTime } from './dates';
+import { t } from './i18n';
 import { fetchSpaceEvents } from './eventQueries';
 import { expandEvents } from './recurrence';
 
@@ -55,12 +56,12 @@ function reminderBody(event: CalendarEvent): string {
   const minutes = event.remind_minutes_before ?? 0;
   let when: string;
   if (event.is_all_day) {
-    when = `All day · ${formatMonthDayWeekday(start)}`;
+    when = t('reminderAllDay', { date: formatMonthDayWeekday(start) });
   } else if (minutes === 0) {
-    when = `Now · ${formatTime(start)}`;
+    when = t('reminderNow', { time: formatTime(start) });
   } else {
-    const lead = minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} hr` : `${minutes} min`;
-    when = `In ${lead} · ${formatTime(start)}`;
+    const lead = minutes >= 60 && minutes % 60 === 0 ? t('leadHr', { n: minutes / 60 }) : t('leadMin', { n: minutes });
+    when = t('reminderIn', { lead, time: formatTime(start) });
   }
   return event.location ? `${when} · ${event.location}` : when;
 }
@@ -73,7 +74,7 @@ function isMineOrTogether(event: CalendarEvent, viewerId: string): boolean {
 async function ensureAndroidChannel() {
   if (Platform.OS !== 'android') return;
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
-    name: 'Event reminders',
+    name: t('remindersChannel'),
     importance: Notifications.AndroidImportance.HIGH,
   });
 }
