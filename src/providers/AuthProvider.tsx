@@ -28,7 +28,8 @@ AppState.addEventListener('change', (state) => {
 async function fetchProfile(userId: string): Promise<Profile | null> {
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, space_id, nickname, color_hex, expo_push_token')
+    // time_zone 컬럼이 아직 없어도 깨지지 않도록 전체 컬럼 조회
+    .select('*')
     .eq('id', userId)
     .maybeSingle();
 

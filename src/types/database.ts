@@ -13,6 +13,8 @@ export interface Profile {
   nickname: string | null;
   color_hex: string | null;
   expo_push_token: string | null;
+  /** IANA 시간대 (예: 'America/New_York'). 앱이 열릴 때 자동으로 저장 */
+  time_zone?: string | null;
 }
 
 export interface CalendarEvent {

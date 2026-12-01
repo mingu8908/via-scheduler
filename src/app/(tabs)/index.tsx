@@ -194,6 +194,7 @@ export default function CalendarScreen() {
         myColor={me?.color_hex || DEFAULT_MY_COLOR}
         partnerColor={partner?.color_hex || DEFAULT_PARTNER_COLOR}
         partnerName={partner?.nickname ?? null}
+        partnerTimeZone={partner?.time_zone ?? null}
         isMonthView={isMonthView}
         onToggleMonthView={toggleMonthView}
         onPressToday={() => selectDate(new Date())}

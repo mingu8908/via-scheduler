@@ -1,6 +1,8 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 
 import { supabase } from '../lib/supabase';
+import { deviceTimeZone } from '../lib/timeZones';
 import { useAuth } from '../providers/AuthProvider';
 import type { Profile, Space } from '../types/database';
 
@@ -38,7 +40,7 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
     }
     const [spaceRes, membersRes] = await Promise.all([
       supabase.from('spaces').select('id, invite_code, anniversary_date, created_at').eq('id', spaceId).maybeSingle(),
-      supabase.from('profiles').select('id, space_id, nickname, color_hex, expo_push_token').eq('space_id', spaceId),
+      supabase.from('profiles').select('*').eq('space_id', spaceId),
     ]);
     if (spaceRes.error) console.warn('[couple] failed to load space:', spaceRes.error.message);
     if (membersRes.error) console.warn('[couple] failed to load profiles:', membersRes.error.message);
@@ -71,6 +73,37 @@ export function CoupleProvider({ children }: { children: ReactNode }) {
       supabase.removeChannel(channel);
     };
   }, [spaceId, reload, instanceId]);
+
+  // 내 폰의 시간대를 프로필에 저장 (상대 화면에 내 현지 시각을 보여 주기 위해).
+  // 여행 등으로 바뀔 수 있으니 앱이 다시 켜질 때마다 확인
+  const membersRef = useRef(members);
+  membersRef.current = members;
+  const zoneUnsupportedRef = useRef(false);
+  const syncMyTimeZone = useCallback(async () => {
+    if (!userId || zoneUnsupportedRef.current) return;
+    const mine = membersRef.current.find((m) => m.id === userId);
+    const zone = deviceTimeZone();
+    if (!mine || !zone || mine.time_zone === zone) return;
+    const { error } = await supabase.from('profiles').update({ time_zone: zone }).eq('id', userId);
+    if (error) {
+      // time_zone 컬럼이 아직 없으면 (SQL 미실행) 조용히 중단
+      zoneUnsupportedRef.current = true;
+      console.warn('[couple] could not save time zone:', error.message);
+      return;
+    }
+    await reload();
+  }, [userId, reload]);
+
+  useEffect(() => {
+    syncMyTimeZone();
+  }, [members, syncMyTimeZone]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') syncMyTimeZone();
+    });
+    return () => sub.remove();
+  }, [syncMyTimeZone]);
 
   const value = useMemo<CoupleState>(() => {
     const me = members.find((m) => m.id === userId) ?? profile ?? null;

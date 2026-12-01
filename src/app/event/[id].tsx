@@ -29,6 +29,7 @@ import {
 } from '../../lib/colors';
 import { addDays, formatMonthDayWeekday, formatRelative, formatTime, isSameDay } from '../../lib/dates';
 import { fromDbEvent, toDbTimes } from '../../lib/allDay';
+import { deviceTimeZone, formatRangeInZone, hasTimeDifference } from '../../lib/timeZones';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../providers/AuthProvider';
 import type { CalendarEvent, EventComment, OwnerType } from '../../types/database';
@@ -281,6 +282,15 @@ export default function EventDetailScreen() {
     ? 'All day'
     : `${formatTime(start)} – ${formatTime(end)}  ·  ${formatDuration(start, end)}`;
 
+  // 시차가 있으면 상대 현지 기준 시간도 같이 (종일 일정은 날짜라서 제외)
+  const myZone = deviceTimeZone();
+  const partnerZone = partner?.time_zone ?? null;
+  const partnerRange =
+    !event.is_all_day && partnerZone && hasTimeDifference(myZone, partnerZone, start)
+      ? formatRangeInZone(start, end, partnerZone)
+      : null;
+  const partnerTimeLine = partnerRange ? `${partner?.nickname || 'Partner'}'s time: ${partnerRange}` : undefined;
+
   const authorOf = (c: EventComment) =>
     c.user_id === userId
       ? { name: me?.nickname || 'Me', color: me?.color_hex || DEFAULT_MY_COLOR }
@@ -308,7 +318,7 @@ export default function EventDetailScreen() {
 
           {/* 날짜/시간 */}
           <View style={styles.group}>
-            <InfoRow icon="calendar-outline" label={dateLine} sub={timeLine} />
+            <InfoRow icon="calendar-outline" label={dateLine} sub={timeLine} note={partnerTimeLine} />
             {!!event.location && (
               <>
                 <View style={styles.separator} />
@@ -422,11 +432,14 @@ function InfoRow({
   icon,
   label,
   sub,
+  note,
   value,
 }: {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   sub?: string;
+  /** 보조 설명 한 줄 (예: 상대 현지 시간) */
+  note?: string;
   value?: ReactNode;
 }) {
   return (
@@ -437,6 +450,7 @@ function InfoRow({
       <View style={styles.infoTextBox}>
         <Text style={styles.infoLabel}>{label}</Text>
         {!!sub && <Text style={styles.infoSub}>{sub}</Text>}
+        {!!note && <Text style={styles.infoNote}>{note}</Text>}
       </View>
       {value !== undefined && <Text style={styles.infoValue}>{value}</Text>}
     </View>
@@ -444,6 +458,7 @@ function InfoRow({
 }
 
 const styles = StyleSheet.create({
+  infoNote: { fontSize: 13, color: IOS.secondaryLabel, marginTop: 4, fontWeight: '500' },
   safe: { flex: 1, backgroundColor: IOS.groupedBackground },
   flex: { flex: 1 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: IOS.groupedBackground },

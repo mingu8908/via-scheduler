@@ -1,9 +1,11 @@
 import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { IOS, withAlpha } from '../../lib/colors';
 import { ViaLogo } from '../ViaLogo';
 import { formatLongDate, getDdayCount, MONTH_NAMES } from '../../lib/dates';
+import { deviceTimeZone, formatTimeInZone, hasTimeDifference, weekdayInZone } from '../../lib/timeZones';
 
 interface Props {
   selectedDate: Date;
@@ -12,6 +14,8 @@ interface Props {
   myColor: string;
   partnerName: string | null;
   partnerColor: string;
+  /** 상대 프로필의 시간대 (다르면 배너에 상대 현재 시각 표시) */
+  partnerTimeZone: string | null;
   isMonthView: boolean;
   onToggleMonthView: () => void;
   onPressToday: () => void;
@@ -33,6 +37,7 @@ export function CalendarHeader({
   myColor,
   partnerName,
   partnerColor,
+  partnerTimeZone,
   isMonthView,
   onToggleMonthView,
   onPressToday,
@@ -40,6 +45,7 @@ export function CalendarHeader({
   onPressBanner,
 }: Props) {
   const dday = anniversary ? getDdayCount(anniversary) : null;
+  const partnerClock = usePartnerClock(partnerName ? partnerTimeZone : null);
 
   return (
     <View style={styles.container}>
@@ -106,13 +112,43 @@ export function CalendarHeader({
             <Text style={styles.bannerSub} numberOfLines={1}>
               {partnerName && anniversary ? `Since ${formatLongDate(anniversary)}` : 'Tap to share your invite code'}
             </Text>
+
           </View>
 
-          <Text style={styles.bannerDday}>{dday > 0 ? `D+${dday}` : `D${dday - 1}`}</Text>
+          <View style={styles.bannerRight}>
+            <Text style={styles.bannerDday}>{dday > 0 ? `D+${dday}` : `D${dday - 1}`}</Text>
+            {partnerClock && (
+              <View style={styles.clockRow}>
+                <Ionicons name="time-outline" size={11} color={IOS.secondaryLabel} />
+                <Text style={styles.clockText} numberOfLines={1}>
+                  {partnerName} {partnerClock.time}
+                </Text>
+              </View>
+            )}
+          </View>
         </Pressable>
       )}
     </View>
   );
+}
+
+/** 상대 현지 시각 (30초마다 갱신). 시차가 없으면 null */
+function usePartnerClock(partnerZone: string | null): { time: string } | null {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!partnerZone) return;
+    const timer = setInterval(() => setNow(new Date()), 30 * 1000);
+    return () => clearInterval(timer);
+  }, [partnerZone]);
+
+  const myZone = deviceTimeZone();
+  if (!partnerZone || !myZone || !hasTimeDifference(myZone, partnerZone, now)) return null;
+  const time = formatTimeInZone(now, partnerZone);
+  if (!time) return null;
+  // 상대 쪽 날짜가 다르면 요일도 같이 (예: 'Mon 10:00 PM')
+  const theirDay = weekdayInZone(now, partnerZone);
+  const myDay = weekdayInZone(now, myZone);
+  return { time: theirDay && theirDay !== myDay ? `${theirDay} ${time}` : time };
 }
 
 const styles = StyleSheet.create({
@@ -156,5 +192,8 @@ const styles = StyleSheet.create({
   bannerTextBox: { flex: 1, marginRight: 8 },
   bannerNames: { fontSize: 15, fontWeight: '700', color: IOS.label },
   bannerSub: { fontSize: 12, color: IOS.secondaryLabel, marginTop: 1 },
+  bannerRight: { alignItems: 'flex-end' },
+  clockRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 1 },
+  clockText: { fontSize: 11, fontWeight: '600', color: IOS.secondaryLabel, fontVariant: ['tabular-nums'] },
   bannerDday: { fontSize: 20, fontWeight: '800', color: IOS.label, letterSpacing: -0.3, fontVariant: ['tabular-nums'] },
 });
