@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
+import { useDailyNotice } from '../../hooks/useDailyNotice';
 import { IOS } from '../../lib/colors';
 import { useI18n } from '../../providers/LanguageProvider';
 
 export default function TabsLayout() {
   const { t } = useI18n();
+  const { unseen } = useDailyNotice();
   return (
     <Tabs
       screenOptions={{
@@ -25,6 +27,8 @@ export default function TabsLayout() {
         name="daily"
         options={{
           title: t('dailyTab'),
+          tabBarBadge: unseen > 0 ? unseen : undefined,
+          tabBarBadgeStyle: { backgroundColor: IOS.red, fontSize: 11 },
           tabBarIcon: ({ color, size }) => <Ionicons name="images-outline" color={color} size={size} />,
         }}
       />

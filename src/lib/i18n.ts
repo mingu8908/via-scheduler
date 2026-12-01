@@ -334,6 +334,8 @@ const en = {
   timeInPlace: '{time} · {place}',
   dailyHint: 'Tap a day to see both photos.',
   openSettings: 'Open Settings',
+  partnerPostedTitle: "Today's photo · {name}",
+  partnerPostedBody: 'Posted a new photo. Tap to see it.',
   timeRow: 'Time',
   notificationsAreOff: 'Notifications are off for this app.',
 };
@@ -655,6 +657,8 @@ const ko: Record<MessageKey, string> = {
   timeInPlace: '{time} · {place}',
   dailyHint: '날짜를 누르면 그날 사진을 크게 볼 수 있어요.',
   openSettings: '설정 열기',
+  partnerPostedTitle: '오늘의 한 장 · {name}',
+  partnerPostedBody: '새 사진을 올렸어요. 눌러서 보기',
   timeRow: '시간',
   notificationsAreOff: '이 앱의 알림이 꺼져 있어요.',
 };

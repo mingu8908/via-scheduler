@@ -3,14 +3,14 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 
-import { isDailyReminderResponse, syncDailyReminders } from '../lib/dailyReminder';
+import { dailyResponseTarget, syncDailyReminders } from '../lib/dailyReminder';
 import { useAuth } from '../providers/AuthProvider';
 import { useI18n } from '../providers/LanguageProvider';
 
 /**
  * 하루 한 장 알림 예약을 맞춥니다 (루트에서 한 번만 사용)
  * - 앱을 열 때 / 다시 켤 때 / 언어를 바꿀 때 다시 예약
- * - 알림을 누르면 하루 한 장 탭으로 이동
+ * - 알림을 누르면 하루 한 장 탭(매일 알림) 또는 그날 사진(다른 멤버가 올림)으로 이동
  */
 export function useDailyReminderSync(ready: boolean) {
   const { session, initializing } = useAuth();
@@ -28,14 +28,16 @@ export function useDailyReminderSync(ready: boolean) {
     return () => sub.remove();
   }, [initializing, userId, lang]);
 
-  // 알림 탭 → 하루 한 장 탭
+  // 알림 탭 → 하루 한 장
   const lastResponse = Notifications.useLastNotificationResponse();
   const handledRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!ready || !lastResponse || !isDailyReminderResponse(lastResponse)) return;
+    const target = dailyResponseTarget(lastResponse);
+    if (!ready || !lastResponse || !target) return;
     const key = `${lastResponse.notification.request.identifier}:${lastResponse.notification.date}`;
     if (handledRef.current === key) return;
     handledRef.current = key;
-    router.navigate('/(tabs)/daily');
+    if ('tab' in target) router.navigate('/(tabs)/daily');
+    else router.push({ pathname: '/daily/[spaceId]', params: { spaceId: target.spaceId, date: target.date } });
   }, [ready, lastResponse, router]);
 }

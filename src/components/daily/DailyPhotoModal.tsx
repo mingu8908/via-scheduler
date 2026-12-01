@@ -20,7 +20,7 @@ import {
 } from 'react-native';
 
 import { IOS } from '../../lib/colors';
-import { pickPhoto, saveDailyPhoto, type PickedPhoto } from '../../lib/dailyPhotos';
+import { deleteDailyPhoto, pickPhoto, saveDailyPhoto, type PickedPhoto } from '../../lib/dailyPhotos';
 import { getDailyReminderPref, setDailyReminderPref, syncDailyReminders, type DailyReminderPref } from '../../lib/dailyReminder';
 import { ensureReminderPermission } from '../../lib/reminders';
 import { useAuth } from '../../providers/AuthProvider';
@@ -39,10 +39,12 @@ interface Props {
   existing: DailyPhoto | null;
   onClose: () => void;
   onSaved: (photo: DailyPhoto) => void;
+  /** 사진을 지웠을 때 (지운 사진 id) */
+  onDeleted?: (id: string) => void;
 }
 
 /** 오늘의 한 장 올리기 / 바꾸기 + 매일 알림 설정 */
-export function DailyPhotoModal({ visible, spaceId, date, existing, onClose, onSaved }: Props) {
+export function DailyPhotoModal({ visible, spaceId, date, existing, onClose, onSaved, onDeleted }: Props) {
   const { t, lang } = useI18n();
   const { session } = useAuth();
   const userId = session?.user.id ?? null;
@@ -104,6 +106,30 @@ export function DailyPhotoModal({ visible, spaceId, date, existing, onClose, onS
     } finally {
       setSaving(false);
     }
+  };
+
+  const confirmDelete = () => {
+    if (!existing) return;
+    Alert.alert(t('deletePhotoQ'), undefined, [
+      { text: t('cancel'), style: 'cancel' },
+      {
+        text: t('delete'),
+        style: 'destructive',
+        onPress: async () => {
+          setSaving(true);
+          try {
+            await deleteDailyPhoto(existing);
+            onDeleted?.(existing.id);
+            void syncDailyReminders(userId); // 오늘 알림 다시 예약
+            onClose();
+          } catch (e) {
+            Alert.alert(t('couldNotDelete'), e instanceof Error ? e.message : String(e));
+          } finally {
+            setSaving(false);
+          }
+        },
+      },
+    ]);
   };
 
   const updateReminder = async (next: DailyReminderPref) => {
@@ -211,6 +237,16 @@ export function DailyPhotoModal({ visible, spaceId, date, existing, onClose, onS
                 <Text style={styles.footer}>{t('dailyReminderFooter')}</Text>
               </>
             )}
+
+            {existing && (
+              <Pressable
+                onPress={confirmDelete}
+                disabled={saving}
+                style={({ pressed }) => [styles.group, styles.deleteRow, pressed && styles.pressed]}
+              >
+                <Text style={styles.deleteText}>{t('deletePhoto')}</Text>
+              </Pressable>
+            )}
           </ScrollView>
         </View>
       </KeyboardAvoidingView>
@@ -270,5 +306,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   rowLabel: { fontSize: 17, color: IOS.label },
+  deleteRow: { marginTop: 28, minHeight: 50, alignItems: 'center', justifyContent: 'center' },
+  deleteText: { fontSize: 17, color: IOS.red, fontWeight: '600' },
   pressed: { opacity: 0.6 },
 });

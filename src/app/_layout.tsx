@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { DailyNoticeProvider } from '../hooks/useDailyNotice';
 import { useDailyReminderSync } from '../hooks/useDailyReminderSync';
 import { useReminderSync } from '../hooks/useReminderSync';
 import { SpacesProvider, useSpaces } from '../hooks/useSpaces';
@@ -80,8 +81,10 @@ export default function RootLayout() {
         {/* 캘린더 목록과 멤버는 여러 화면이 같이 쓰므로 루트에서 한 번만 불러옴 */}
         <SpacesProvider>
           <TodosProvider>
+          <DailyNoticeProvider>
             <StatusBar style="dark" />
             <RootNavigator />
+          </DailyNoticeProvider>
           </TodosProvider>
         </SpacesProvider>
       </AuthProvider>

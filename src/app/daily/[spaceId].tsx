@@ -133,6 +133,7 @@ export default function DailyDayScreen() {
         existing={editing}
         onClose={() => setEditing(null)}
         onSaved={(p) => applyLocal(p)}
+        onDeleted={(id) => applyLocal(null, id)}
       />
     </SafeAreaView>
   );

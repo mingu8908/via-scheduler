@@ -8,6 +8,8 @@ import { supabase } from './supabase';
 
 const KEY = 'via.dailyReminder';
 const KIND = 'daily-photo';
+/** 다른 멤버가 사진을 올렸다는 알림 */
+export const DAILY_NEW_KIND = 'daily-photo-new';
 /** 앞으로 며칠 치를 예약할지 (앱을 열 때마다 다시 채움) */
 const DAYS = 7;
 
@@ -78,7 +80,16 @@ export async function syncDailyReminders(userId: string | null): Promise<void> {
   }
 }
 
-/** 알림을 눌렀을 때 하루 한 장 알림인지 */
-export function isDailyReminderResponse(response: Notifications.NotificationResponse | null): boolean {
-  return (response?.notification.request.content.data as { kind?: string } | null)?.kind === KIND;
+/**
+ * 알림을 눌렀을 때 갈 곳
+ * - 매일 알림: 하루 한 장 탭
+ * - 다른 멤버가 올렸다는 알림: 그날 사진
+ */
+export function dailyResponseTarget(
+  response: Notifications.NotificationResponse | null | undefined,
+): { tab: true } | { spaceId: string; date: string } | null {
+  const data = response?.notification.request.content.data as { kind?: string; spaceId?: string; date?: string } | null;
+  if (data?.kind === KIND) return { tab: true };
+  if (data?.kind === DAILY_NEW_KIND && data.spaceId && data.date) return { spaceId: data.spaceId, date: data.date };
+  return null;
 }

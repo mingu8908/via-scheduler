@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -9,6 +9,7 @@ import { orderedMembers, postedTimeLabel, todayKeyFor } from '../../components/d
 import { PhotoImage } from '../../components/daily/PhotoImage';
 import { SpacePill } from '../../components/daily/SpacePill';
 import { useChosenSpace } from '../../hooks/useChosenSpace';
+import { useDailyNotice } from '../../hooks/useDailyNotice';
 import { useDailyPhotos } from '../../hooks/useDailyPhotos';
 import { IOS } from '../../lib/colors';
 import {
@@ -37,6 +38,15 @@ export default function DailyScreen() {
   const { current, spaces, choose } = useChosenSpace('via.dailySpace');
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
   const [modalOpen, setModalOpen] = useState(false);
+
+  // 이 탭을 보는 동안은 새 사진 배지/배너 없음
+  const { setFocused } = useDailyNotice();
+  useFocusEffect(
+    useCallback(() => {
+      setFocused(true);
+      return () => setFocused(false);
+    }, [setFocused]),
+  );
 
   const now = new Date();
   const myToday = toDateKey(startOfDay(now));
@@ -142,6 +152,7 @@ export default function DailyScreen() {
         existing={myPhotoToday}
         onClose={() => setModalOpen(false)}
         onSaved={(p) => applyLocal(p)}
+        onDeleted={(id) => applyLocal(null, id)}
       />
     </SafeAreaView>
   );
