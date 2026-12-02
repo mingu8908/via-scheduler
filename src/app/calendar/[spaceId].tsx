@@ -50,7 +50,12 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 export default function CalendarScreen() {
   // todo: 홈에서 '일정으로 만들기'를 누르고 들어온 경우 그 할 일 id
-  const { spaceId: spaceIdParam, todo: todoParam } = useLocalSearchParams<{ spaceId: string; todo?: string }>();
+  const {
+    spaceId: spaceIdParam,
+    todo: todoParam,
+    newTitle,
+    newLocation,
+  } = useLocalSearchParams<{ spaceId: string; todo?: string; newTitle?: string; newLocation?: string }>();
   const { session } = useAuth();
   const { t } = useI18n();
   const router = useRouter();
@@ -168,8 +173,20 @@ export default function CalendarScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [todoParam, todosLoaded, todos, handledTodoParam]);
 
+  // 장소에서 '일정 만들기'로 들어온 경우: 제목·장소를 채워서 한 번만 열기
+  const [prefill, setPrefill] = useState<{ title?: string; location?: string } | null>(null);
+  const [handledPlaceParam, setHandledPlaceParam] = useState(false);
+  useEffect(() => {
+    if (handledPlaceParam || (!newTitle && !newLocation)) return;
+    setHandledPlaceParam(true);
+    openAddModal();
+    setPrefill({ title: newTitle, location: newLocation });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [newTitle, newLocation, handledPlaceParam]);
+
   const openAddModal = (start?: Date) => {
     setConvertingTodo(null);
+    setPrefill(null);
     if (start) {
       setModalStart(start);
     } else {
@@ -371,7 +388,8 @@ export default function CalendarScreen() {
       <AddEventModal
         visible={modalVisible}
         initialStart={modalStart}
-        initialTitle={convertingTodo?.title}
+        initialTitle={convertingTodo?.title ?? prefill?.title}
+        initialLocation={prefill?.location}
         kind={kind}
         me={me}
         partner={partner}
@@ -379,6 +397,7 @@ export default function CalendarScreen() {
         onClose={() => {
           setModalVisible(false);
           setConvertingTodo(null);
+          setPrefill(null);
         }}
         onSubmit={handleSubmit}
       />

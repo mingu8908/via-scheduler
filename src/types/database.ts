@@ -115,3 +115,39 @@ export interface DailyPhoto {
   created_at: string;
   updated_at: string;
 }
+
+/** 장소 리스트: food(맛집), bucket(버킷리스트)는 캘린더마다 기본으로 하나씩 */
+export type PlaceListKind = 'food' | 'bucket' | 'custom';
+
+export interface PlaceList {
+  id: string;
+  space_id: string;
+  kind: PlaceListKind;
+  /** 직접 만든 리스트 이름 (기본 리스트는 null → 앱 언어로 표시) */
+  name: string | null;
+  color_hex: string;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface Place {
+  id: string;
+  space_id: string;
+  list_id: string;
+  name: string;
+  address: string | null;
+  category: string | null;
+  /** 좌표 (버킷리스트는 없을 수 있음) */
+  lat: number | null;
+  lng: number | null;
+  /** 검색으로 저장한 곳의 Google 장소 id */
+  external_id: string | null;
+  memo: string | null;
+  created_by: string;
+  visited: boolean;
+  visited_on: string | null;
+  visit_note: string | null;
+  visited_by: string | null;
+  created_at: string;
+  updated_at: string;
+}

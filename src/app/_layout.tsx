@@ -46,7 +46,7 @@ function RootNavigator() {
   // 일정 알림 예약 + 알림 탭 처리 (메인 화면에 들어온 뒤에만 이동)
   const first = segments[0] as string | undefined;
   const inMainApp =
-    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings' || first === 'todos' || first === 'daily');
+    !!session && hasSpaces && (first === '(tabs)' || first === 'event' || first === 'calendar' || first === 'calendar-settings' || first === 'todos' || first === 'daily' || first === 'place' || first === 'place-list');
   useReminderSync(!waiting && inMainApp);
   useDailyReminderSync(!waiting && inMainApp);
 
@@ -63,6 +63,8 @@ function RootNavigator() {
         <Stack.Screen name="join-calendar" options={{ presentation: 'modal' }} />
         <Stack.Screen name="todos" />
         <Stack.Screen name="daily/[spaceId]" />
+        <Stack.Screen name="place/[id]" />
+        <Stack.Screen name="place-list/[listId]" />
       </Stack>
       {waiting && (
         <View style={styles.splash}>
